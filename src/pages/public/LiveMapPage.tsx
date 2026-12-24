@@ -116,7 +116,11 @@ export default function LiveMapPage() {
       </header>
 
       {status === "loading" && <div className="toast">Loading buses…</div>}
-      {status === "error" && <div className="toast error">Could not load buses. Please refresh.</div>}
+      {status === "error" && (
+        <div className="toast error">
+          Server is offline or unreachable. Start the server and refresh.
+        </div>
+      )}
 
       {selectedBus && (
         <BusDetailsSheet

@@ -99,7 +99,9 @@ export default function RoutesAndStopsPage() {
 
         {status === "loading" && <p className="routes-status">Loading routes…</p>}
         {status === "error" && (
-          <p className="routes-status error">Could not load routes. Please refresh.</p>
+          <p className="routes-status error">
+            Server is offline or unreachable. Start the server and refresh.
+          </p>
         )}
 
         {status === "ready" && (

@@ -26,7 +26,6 @@ import {
   mockDriverAssignment,
   mockDriverUser,
   mockRoutes,
-  mockTimings,
 } from "../data/mock";
 import { currentPositions, step } from "../data/simulator";
 
@@ -35,13 +34,24 @@ const FAKE_UPDATE_MS = 2000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  `http://${window.location.hostname || "localhost"}:4000`;
+
+async function fetchPublicJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`);
+  if (!res.ok) {
+    throw new Error(`Request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
 export async function getRoutes(): Promise<Route[]> {
-  await wait(300); // pretend network delay
-  return structuredClone(mockRoutes);
+  return fetchPublicJson<Route[]>("/api/public/routes");
 }
 
 export async function getLiveBuses(): Promise<LiveBus[]> {
-  await wait(300);
+  await fetchPublicJson("/api/public/buses");
   return currentPositions();
 }
 
@@ -54,10 +64,8 @@ export function subscribeToLiveBuses(onUpdate: (buses: LiveBus[]) => void): () =
   return () => clearInterval(timer);
 }
 
-
 export async function getTimings(): Promise<BusTiming[]> {
-  await wait(300);
-  return structuredClone(mockTimings);
+  return fetchPublicJson<BusTiming[]>("/api/public/timings");
 }
 
 

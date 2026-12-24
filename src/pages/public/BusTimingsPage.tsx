@@ -76,7 +76,9 @@ export default function BusTimingsPage() {
 
         {status === "loading" && <p className="routes-status">Loading timings…</p>}
         {status === "error" && (
-          <p className="routes-status error">Could not load bus timings. Please refresh.</p>
+          <p className="routes-status error">
+            Server is offline or unreachable. Start the server and refresh.
+          </p>
         )}
 
         {status === "ready" && (
