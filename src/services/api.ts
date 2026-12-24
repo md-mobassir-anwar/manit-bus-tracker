@@ -8,14 +8,21 @@
 // Keep the function names and return shapes the same, so pages keep working.
 
 import type {
+  AdminBus,
+  AdminDriver,
   BusTiming,
+  DemoAdminUser,
   DemoDriverUser,
   DriverAssignment,
   DriverTrip,
   LiveBus,
   Route,
+  Stop,
 } from "../types";
 import {
+  mockAdminBuses,
+  mockAdminDrivers,
+  mockAdminUser,
   mockDriverAssignment,
   mockDriverUser,
   mockRoutes,
@@ -110,4 +117,157 @@ export async function endDriverTrip(): Promise<DriverTrip> {
   await wait(200);
   demoTripState = { status: "idle", startedAt: null };
   return { ...demoTripState };
+}
+
+
+// ---------- Demo Admin (in-memory CRUD, no backend yet) ----------
+const DEMO_ADMIN_KEY = "manit_demo_admin";
+
+function initialAdminStops(): Stop[] {
+  const byId = new Map<number, Stop>();
+  for (const r of mockRoutes) {
+    for (const s of r.stops) {
+      if (!byId.has(s.id)) byId.set(s.id, { ...s });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+let adminBuses: AdminBus[] = structuredClone(mockAdminBuses);
+let adminStops: Stop[] = initialAdminStops();
+let adminRoutes: Route[] = structuredClone(mockRoutes);
+let adminDrivers: AdminDriver[] = structuredClone(mockAdminDrivers);
+
+const nextId = (items: { id: number }[]) =>
+  items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+
+export function getDemoAdmin(): DemoAdminUser | null {
+  try {
+    const raw = sessionStorage.getItem(DEMO_ADMIN_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as DemoAdminUser;
+  } catch {
+    return null;
+  }
+}
+
+export async function demoAdminLogin(email: string): Promise<DemoAdminUser> {
+  await wait(250);
+  // Password is never stored. Save only non-sensitive demo profile in sessionStorage.
+  const user: DemoAdminUser = {
+    ...mockAdminUser,
+    email: email.trim().toLowerCase(),
+  };
+  sessionStorage.setItem(DEMO_ADMIN_KEY, JSON.stringify(user));
+  return user;
+}
+
+export async function demoAdminGoogleLogin(): Promise<DemoAdminUser> {
+  await wait(250);
+  sessionStorage.setItem(DEMO_ADMIN_KEY, JSON.stringify(mockAdminUser));
+  return structuredClone(mockAdminUser);
+}
+
+export async function demoAdminLogout(): Promise<void> {
+  await wait(150);
+  sessionStorage.removeItem(DEMO_ADMIN_KEY);
+}
+
+export async function getAdminBuses(): Promise<AdminBus[]> {
+  await wait(200);
+  return structuredClone(adminBuses);
+}
+
+export async function saveAdminBus(input: Omit<AdminBus, "id"> & { id?: number }): Promise<AdminBus[]> {
+  await wait(150);
+  if (input.id) {
+    adminBuses = adminBuses.map((b) => (b.id === input.id ? { ...b, ...input, id: input.id } : b));
+  } else {
+    adminBuses = [...adminBuses, { ...input, id: nextId(adminBuses) }];
+  }
+  return structuredClone(adminBuses);
+}
+
+export async function deleteAdminBus(id: number): Promise<AdminBus[]> {
+  await wait(150);
+  adminBuses = adminBuses.filter((b) => b.id !== id);
+  return structuredClone(adminBuses);
+}
+
+export async function getAdminStops(): Promise<Stop[]> {
+  await wait(200);
+  return structuredClone(adminStops);
+}
+
+export async function saveAdminStop(input: Omit<Stop, "id"> & { id?: number }): Promise<Stop[]> {
+  await wait(150);
+  if (input.id) {
+    const updated: Stop = { ...input, id: input.id };
+    adminStops = adminStops.map((s) => (s.id === input.id ? updated : s));
+    adminRoutes = adminRoutes.map((r) => ({
+      ...r,
+      stops: r.stops.map((s) => (s.id === input.id ? updated : s)),
+    }));
+  } else {
+    adminStops = [...adminStops, { ...input, id: nextId(adminStops) }];
+  }
+  return structuredClone(adminStops);
+}
+
+export async function deleteAdminStop(id: number): Promise<Stop[]> {
+  await wait(150);
+  adminStops = adminStops.filter((s) => s.id !== id);
+  adminRoutes = adminRoutes.map((r) => ({
+    ...r,
+    stops: r.stops.filter((s) => s.id !== id),
+  }));
+  return structuredClone(adminStops);
+}
+
+export async function getAdminRoutes(): Promise<Route[]> {
+  await wait(200);
+  return structuredClone(adminRoutes);
+}
+
+export async function saveAdminRoute(
+  input: Omit<Route, "id"> & { id?: number },
+): Promise<Route[]> {
+  await wait(150);
+  if (input.id) {
+    adminRoutes = adminRoutes.map((r) => (r.id === input.id ? { ...input, id: input.id } : r));
+  } else {
+    adminRoutes = [...adminRoutes, { ...input, id: nextId(adminRoutes) }];
+  }
+  return structuredClone(adminRoutes);
+}
+
+export async function deleteAdminRoute(id: number): Promise<Route[]> {
+  await wait(150);
+  adminRoutes = adminRoutes.filter((r) => r.id !== id);
+  return structuredClone(adminRoutes);
+}
+
+export async function getAdminDrivers(): Promise<AdminDriver[]> {
+  await wait(200);
+  return structuredClone(adminDrivers);
+}
+
+export async function saveAdminDriver(
+  input: Omit<AdminDriver, "id"> & { id?: number },
+): Promise<AdminDriver[]> {
+  await wait(150);
+  if (input.id) {
+    adminDrivers = adminDrivers.map((d) =>
+      d.id === input.id ? { ...d, ...input, id: input.id } : d,
+    );
+  } else {
+    adminDrivers = [...adminDrivers, { ...input, id: nextId(adminDrivers) }];
+  }
+  return structuredClone(adminDrivers);
+}
+
+export async function deleteAdminDriver(id: number): Promise<AdminDriver[]> {
+  await wait(150);
+  adminDrivers = adminDrivers.filter((d) => d.id !== id);
+  return structuredClone(adminDrivers);
 }

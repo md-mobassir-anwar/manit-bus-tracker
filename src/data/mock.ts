@@ -2,7 +2,15 @@
 // Positions are approximate and only for testing the map.
 // Only src/services/api.ts may import this file.
 
-import type { BusTiming, DemoDriverUser, DriverAssignment, Route } from "../types";
+import type {
+  AdminBus,
+  AdminDriver,
+  BusTiming,
+  DemoAdminUser,
+  DemoDriverUser,
+  DriverAssignment,
+  Route,
+} from "../types";
 
 const mainGate = { id: 1, name: "MANIT Main Gate", lat: 23.2128, lng: 77.4093 };
 
@@ -75,3 +83,23 @@ export const mockDriverAssignment: DriverAssignment = {
   registrationNo: "MP04 XX 0001 (sample)",
   route: mockRoutes[0],
 };
+
+
+/** Demo admin user and sample admin management lists. */
+export const mockAdminUser: DemoAdminUser = {
+  id: 1,
+  name: "Demo Admin",
+  email: "admin.demo@manit.ac.in",
+  role: "admin",
+};
+
+export const mockAdminBuses: AdminBus[] = [
+  { id: 1, busNumber: "MANIT-01", registrationNo: "MP04 XX 0001", capacity: 45, isActive: true },
+  { id: 2, busNumber: "MANIT-02", registrationNo: "MP04 XX 0002", capacity: 45, isActive: true },
+  { id: 3, busNumber: "MANIT-03", registrationNo: "MP04 XX 0003", capacity: 40, isActive: true },
+];
+
+export const mockAdminDrivers: AdminDriver[] = [
+  { id: 1, name: "Ramesh Kumar (sample)", email: "driver1.demo@manit.ac.in", isActive: true },
+  { id: 2, name: "Suresh Verma (sample)", email: "driver2.demo@manit.ac.in", isActive: true },
+];

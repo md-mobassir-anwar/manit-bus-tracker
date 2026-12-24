@@ -656,3 +656,127 @@ body { overscroll-behavior: none; }
   margin-top: 0;
   min-height: 46px;
 }
+
+
+/* ---------- Admin pages ---------- */
+.admin-page {
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  background: #f8fafc;
+  padding: 16px 14px 28px;
+}
+.admin-shell {
+  max-width: 980px;
+  margin: 0 auto;
+  display: grid;
+  gap: 14px;
+}
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-tab {
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.admin-tab.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.admin-grid {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 768px) {
+  .admin-grid {
+    grid-template-columns: 340px 1fr;
+    align-items: start;
+  }
+}
+
+.admin-form {
+  display: grid;
+  gap: 12px;
+}
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-stop-picks {
+  display: grid;
+  gap: 6px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+}
+.color-input {
+  height: 42px;
+  padding: 4px !important;
+}
+.admin-form-actions {
+  display: flex;
+  gap: 8px;
+}
+.admin-form-actions .btn-primary { flex: 1; }
+
+.admin-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.admin-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-sub {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  word-break: break-word;
+}
+.admin-item-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.btn-sm {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-sm:hover { background: #f1f5f9; }
+.btn-sm.btn-danger { color: #b91c1c; border-color: #fecaca; }
+.btn-sm.btn-danger:hover { background: #fef2f2; }

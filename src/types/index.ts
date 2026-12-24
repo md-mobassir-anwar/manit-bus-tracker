@@ -59,3 +59,26 @@ export interface DriverTrip {
   status: "idle" | "running";
   startedAt: string | null;
 }
+
+
+export interface DemoAdminUser {
+  id: number;
+  name: string;
+  email: string;
+  role: "admin";
+}
+
+export interface AdminBus {
+  id: number;
+  busNumber: string;
+  registrationNo: string;
+  capacity: number;
+  isActive: boolean;
+}
+
+export interface AdminDriver {
+  id: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+}

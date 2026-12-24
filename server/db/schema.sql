@@ -1,0 +1,156 @@
+-- MANIT Bus Tracker — MySQL Schema (from docs/plan.md)
+-- Open this file in MySQL Workbench and run the whole script.
+
+CREATE DATABASE IF NOT EXISTS manit_bus
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE manit_bus;
+
+-- 1. Staff accounts (drivers and admins only; students have no accounts)
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  phone VARCHAR(15) NULL,
+  role ENUM('driver', 'admin') NOT NULL,
+  password_hash VARCHAR(255) NULL,
+  google_sub VARCHAR(64) NULL UNIQUE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  token_version INT NOT NULL DEFAULT 0,
+  last_login_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 2. Buses
+CREATE TABLE IF NOT EXISTS buses (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  bus_number VARCHAR(20) NOT NULL UNIQUE,
+  registration_no VARCHAR(20) NULL,
+  capacity INT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 3. Stops
+CREATE TABLE IF NOT EXISTS stops (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  landmark VARCHAR(150) NULL,
+  lat DECIMAL(9, 6) NOT NULL,
+  lng DECIMAL(9, 6) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 4. Routes
+CREATE TABLE IF NOT EXISTS routes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL,
+  color CHAR(7) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 5. Ordered stops on each route
+CREATE TABLE IF NOT EXISTS route_stops (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  route_id INT NOT NULL,
+  stop_id INT NOT NULL,
+  stop_order INT NOT NULL,
+  minutes_from_start INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_route_stop_order (route_id, stop_order),
+  CONSTRAINT fk_route_stops_route FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_route_stops_stop FOREIGN KEY (stop_id) REFERENCES stops(id) ON DELETE RESTRICT
+);
+
+-- 6. Driver-bus-route assignments
+CREATE TABLE IF NOT EXISTS assignments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  driver_id INT NOT NULL,
+  bus_id INT NOT NULL,
+  route_id INT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_assignments_driver FOREIGN KEY (driver_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_assignments_bus FOREIGN KEY (bus_id) REFERENCES buses(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_assignments_route FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE RESTRICT
+);
+
+-- 7. Bus timings
+CREATE TABLE IF NOT EXISTS timings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  route_id INT NOT NULL,
+  departure_time TIME NOT NULL,
+  from_stop_id INT NOT NULL,
+  days SET('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') NOT NULL,
+  note VARCHAR(100) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_timings_route FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_timings_stop FOREIGN KEY (from_stop_id) REFERENCES stops(id) ON DELETE RESTRICT
+);
+
+-- 8. Trips
+CREATE TABLE IF NOT EXISTS trips (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  bus_id INT NOT NULL,
+  route_id INT NOT NULL,
+  driver_id INT NOT NULL,
+  status ENUM('running', 'ended', 'force_ended') NOT NULL DEFAULT 'running',
+  started_at DATETIME NOT NULL,
+  ended_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_trips_bus FOREIGN KEY (bus_id) REFERENCES buses(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_trips_route FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_trips_driver FOREIGN KEY (driver_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+-- 9. GPS history (delete rows older than 30 days via scheduled cleanup)
+CREATE TABLE IF NOT EXISTS trip_locations (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  trip_id INT NOT NULL,
+  lat DECIMAL(9, 6) NOT NULL,
+  lng DECIMAL(9, 6) NOT NULL,
+  accuracy_m SMALLINT NULL,
+  speed_kmh SMALLINT NULL,
+  heading SMALLINT NULL,
+  recorded_at DATETIME(3) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_trip_recorded (trip_id, recorded_at),
+  CONSTRAINT fk_trip_locations_trip FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE
+);
+
+-- 10. Latest live bus position (one row per bus)
+CREATE TABLE IF NOT EXISTS bus_live (
+  bus_id INT PRIMARY KEY,
+  trip_id INT NULL,
+  lat DECIMAL(9, 6) NOT NULL,
+  lng DECIMAL(9, 6) NOT NULL,
+  speed_kmh SMALLINT NULL,
+  heading SMALLINT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_bus_live_bus FOREIGN KEY (bus_id) REFERENCES buses(id) ON DELETE CASCADE,
+  CONSTRAINT fk_bus_live_trip FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE SET NULL
+);
+
+-- 11. Admin audit logs
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  details JSON NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_audit_logs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
