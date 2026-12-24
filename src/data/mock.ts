@@ -2,7 +2,7 @@
 // Positions are approximate and only for testing the map.
 // Only src/services/api.ts may import this file.
 
-import type { BusTiming, Route } from "../types";
+import type { BusTiming, DemoDriverUser, DriverAssignment, Route } from "../types";
 
 const mainGate = { id: 1, name: "MANIT Main Gate", lat: 23.2128, lng: 77.4093 };
 
@@ -60,3 +60,18 @@ export const mockTimings: BusTiming[] = [
   { id: 14, routeId: 2, departureTime: "18:45", fromStopName: "MANIT Main Gate" },
   { id: 15, routeId: 2, departureTime: "20:30", fromStopName: "MANIT Main Gate", note: "Last city bus" },
 ];
+
+
+/** Demo driver user and assignment (no real auth or GPS yet). */
+export const mockDriverUser: DemoDriverUser = {
+  id: 1,
+  name: "Demo Driver",
+  email: "driver.demo@manit.ac.in",
+  role: "driver",
+};
+
+export const mockDriverAssignment: DriverAssignment = {
+  busNumber: mockBuses[0].busNumber,
+  registrationNo: "MP04 XX 0001 (sample)",
+  route: mockRoutes[0],
+};

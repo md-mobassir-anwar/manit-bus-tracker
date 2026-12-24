@@ -40,3 +40,22 @@ export interface BusTiming {
   fromStopName: string;
   note?: string;
 }
+
+
+export interface DemoDriverUser {
+  id: number;
+  name: string;
+  email: string;
+  role: "driver";
+}
+
+export interface DriverAssignment {
+  busNumber: string;
+  registrationNo: string;
+  route: Route;
+}
+
+export interface DriverTrip {
+  status: "idle" | "running";
+  startedAt: string | null;
+}

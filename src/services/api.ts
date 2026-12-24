@@ -7,8 +7,20 @@
 //        subscribeToLiveBuses() -> Socket.IO "live:subscribe" + "bus:location"
 // Keep the function names and return shapes the same, so pages keep working.
 
-import type { BusTiming, LiveBus, Route } from "../types";
-import { mockRoutes, mockTimings } from "../data/mock";
+import type {
+  BusTiming,
+  DemoDriverUser,
+  DriverAssignment,
+  DriverTrip,
+  LiveBus,
+  Route,
+} from "../types";
+import {
+  mockDriverAssignment,
+  mockDriverUser,
+  mockRoutes,
+  mockTimings,
+} from "../data/mock";
 import { currentPositions, step } from "../data/simulator";
 
 /** How often the fake GPS updates, in milliseconds (real drivers: every 5 s). */
@@ -39,4 +51,63 @@ export function subscribeToLiveBuses(onUpdate: (buses: LiveBus[]) => void): () =
 export async function getTimings(): Promise<BusTiming[]> {
   await wait(300);
   return structuredClone(mockTimings);
+}
+
+
+const DEMO_DRIVER_KEY = "manit_demo_driver";
+let demoTripState: DriverTrip = { status: "idle", startedAt: null };
+
+export function getDemoDriver(): DemoDriverUser | null {
+  try {
+    const raw = sessionStorage.getItem(DEMO_DRIVER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as DemoDriverUser;
+  } catch {
+    return null;
+  }
+}
+
+export async function demoDriverLogin(email: string): Promise<DemoDriverUser> {
+  await wait(250);
+  // Password is never stored. Save only non-sensitive demo profile in sessionStorage.
+  const user: DemoDriverUser = {
+    ...mockDriverUser,
+    email: email.trim().toLowerCase(),
+  };
+  sessionStorage.setItem(DEMO_DRIVER_KEY, JSON.stringify(user));
+  return user;
+}
+
+export async function demoDriverGoogleLogin(): Promise<DemoDriverUser> {
+  await wait(250);
+  sessionStorage.setItem(DEMO_DRIVER_KEY, JSON.stringify(mockDriverUser));
+  return structuredClone(mockDriverUser);
+}
+
+export async function demoDriverLogout(): Promise<void> {
+  await wait(150);
+  sessionStorage.removeItem(DEMO_DRIVER_KEY);
+  demoTripState = { status: "idle", startedAt: null };
+}
+
+export async function getDriverAssignment(): Promise<DriverAssignment> {
+  await wait(250);
+  return structuredClone(mockDriverAssignment);
+}
+
+export async function getDriverTrip(): Promise<DriverTrip> {
+  await wait(150);
+  return { ...demoTripState };
+}
+
+export async function startDriverTrip(): Promise<DriverTrip> {
+  await wait(200);
+  demoTripState = { status: "running", startedAt: new Date().toISOString() };
+  return { ...demoTripState };
+}
+
+export async function endDriverTrip(): Promise<DriverTrip> {
+  await wait(200);
+  demoTripState = { status: "idle", startedAt: null };
+  return { ...demoTripState };
 }
