@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { AdminBus, AdminDriver, DemoAdminUser, Route, Stop } from "../../types";
+import type { AdminBus, AdminDriver, AuthUser, Route, Stop } from "../../types";
 import {
   deleteAdminBus,
   deleteAdminDriver,
   deleteAdminRoute,
   deleteAdminStop,
-  demoAdminLogout,
   getAdminBuses,
   getAdminDrivers,
   getAdminRoutes,
@@ -14,12 +13,13 @@ import {
   saveAdminDriver,
   saveAdminRoute,
   saveAdminStop,
+  staffLogout,
 } from "../../services/api";
 
 type AdminTab = "buses" | "routes" | "stops" | "drivers";
 
 interface AdminPageProps {
-  admin: DemoAdminUser;
+  admin: AuthUser;
   onLoggedOut: () => void;
 }
 
@@ -30,6 +30,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   const [stops, setStops] = useState<Stop[]>([]);
   const [drivers, setDrivers] = useState<AdminDriver[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Bus form
@@ -56,7 +57,10 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   const [driverEditId, setDriverEditId] = useState<number | null>(null);
   const [driverName, setDriverName] = useState("");
   const [driverEmail, setDriverEmail] = useState("");
+  const [driverPassword, setDriverPassword] = useState("");
   const [driverActive, setDriverActive] = useState(true);
+  const [driverBusId, setDriverBusId] = useState<string>("");
+  const [driverRouteId, setDriverRouteId] = useState<string>("");
 
   useEffect(() => {
     let cancelled = false;
@@ -82,7 +86,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   async function handleLogout() {
     setBusy(true);
     try {
-      await demoAdminLogout();
+      await staffLogout();
       onLoggedOut();
     } finally {
       setBusy(false);
@@ -101,17 +105,20 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   async function handleSaveBus(e: FormEvent) {
     e.preventDefault();
     if (!busNumber.trim()) return;
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await saveAdminBus({
         id: busEditId ?? undefined,
         busNumber: busNumber.trim(),
-        registrationNo: busReg.trim() || "MP04 XX 0000",
+        registrationNo: busReg.trim(),
         capacity: Number(busCap) || 40,
         isActive: busActive,
       });
       setBuses(updated);
       resetBusForm();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save bus.");
     } finally {
       setBusy(false);
     }
@@ -128,6 +135,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   async function handleSaveStop(e: FormEvent) {
     e.preventDefault();
     if (!stopName.trim()) return;
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await saveAdminStop({
@@ -139,6 +147,8 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
       setStops(updated);
       setRoutes(await getAdminRoutes());
       resetStopForm();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save stop.");
     } finally {
       setBusy(false);
     }
@@ -162,9 +172,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   async function handleSaveRoute(e: FormEvent) {
     e.preventDefault();
     if (!routeCode.trim() || !routeName.trim()) return;
-    const stopMap = new Map(stops.map((s) => [s.id, s]));
-    const selectedStops = routeStopIds.map((id) => stopMap.get(id)).filter((s): s is Stop => !!s);
-
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await saveAdminRoute({
@@ -172,10 +180,12 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
         code: routeCode.trim(),
         name: routeName.trim(),
         color: routeColor,
-        stops: selectedStops,
+        stopIds: routeStopIds,
       });
       setRoutes(updated);
       resetRouteForm();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save route.");
     } finally {
       setBusy(false);
     }
@@ -186,22 +196,36 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
     setDriverEditId(null);
     setDriverName("");
     setDriverEmail("");
+    setDriverPassword("");
     setDriverActive(true);
+    setDriverBusId("");
+    setDriverRouteId("");
   }
 
   async function handleSaveDriver(e: FormEvent) {
     e.preventDefault();
     if (!driverName.trim() || !driverEmail.trim()) return;
+    if (!driverEditId && driverPassword.length < 8) {
+      setActionError("New driver password must be at least 8 characters.");
+      return;
+    }
+
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await saveAdminDriver({
         id: driverEditId ?? undefined,
         name: driverName.trim(),
         email: driverEmail.trim().toLowerCase(),
+        ...(driverPassword ? { password: driverPassword } : {}),
         isActive: driverActive,
+        assignedBusId: driverBusId ? Number(driverBusId) : null,
+        assignedRouteId: driverRouteId ? Number(driverRouteId) : null,
       });
       setDrivers(updated);
       resetDriverForm();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save driver.");
     } finally {
       setBusy(false);
     }
@@ -214,7 +238,6 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
           <div>
             <div className="title">
               <h1>Admin Console</h1>
-              <span className="chip">Demo mode</span>
             </div>
             <p className="driver-signed-in">Signed in as {admin.email}</p>
           </div>
@@ -229,16 +252,25 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
               key={t}
               type="button"
               className={`admin-tab${tab === t ? " is-active" : ""}`}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setActionError(null);
+                setTab(t);
+              }}
             >
               {t.charAt(0).toUpperCase() + t.slice(1)}
             </button>
           ))}
         </nav>
 
-        {status === "loading" && <p className="routes-status">Loading sample admin data…</p>}
+        {actionError && (
+          <p className="driver-error" role="alert">
+            {actionError}
+          </p>
+        )}
+
+        {status === "loading" && <p className="routes-status">Loading admin data…</p>}
         {status === "error" && (
-          <p className="routes-status error">Could not load admin data. Please refresh.</p>
+          <p className="routes-status error">Could not load admin data. Check that the server is running.</p>
         )}
 
         {status === "ready" && tab === "buses" && (
@@ -299,7 +331,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
                 {buses.map((b) => (
                   <li key={b.id} className="admin-item">
                     <div>
-                      <strong>{b.busNumber}</strong> · {b.registrationNo}
+                      <strong>{b.busNumber}</strong> {b.registrationNo ? `· ${b.registrationNo}` : ""}
                       <div className="admin-sub">
                         {b.capacity} seats · {b.isActive ? "Active" : "Inactive"}
                       </div>
@@ -322,10 +354,13 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
                         type="button"
                         className="btn-sm btn-danger"
                         onClick={async () => {
+                          setActionError(null);
                           setBusy(true);
                           try {
                             setBuses(await deleteAdminBus(b.id));
                             if (busEditId === b.id) resetBusForm();
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Could not delete bus.");
                           } finally {
                             setBusy(false);
                           }
@@ -432,10 +467,13 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
                         type="button"
                         className="btn-sm btn-danger"
                         onClick={async () => {
+                          setActionError(null);
                           setBusy(true);
                           try {
                             setRoutes(await deleteAdminRoute(r.id));
                             if (routeEditId === r.id) resetRouteForm();
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Could not delete route.");
                           } finally {
                             setBusy(false);
                           }
@@ -524,11 +562,14 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
                         type="button"
                         className="btn-sm btn-danger"
                         onClick={async () => {
+                          setActionError(null);
                           setBusy(true);
                           try {
                             setStops(await deleteAdminStop(s.id));
                             setRoutes(await getAdminRoutes());
                             if (stopEditId === s.id) resetStopForm();
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Could not delete stop.");
                           } finally {
                             setBusy(false);
                           }
@@ -569,6 +610,38 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
                   required
                 />
               </label>
+              <label className="field">
+                <span>{driverEditId ? "New password (optional)" : "Password (min 8 chars)"}</span>
+                <input
+                  type="password"
+                  value={driverPassword}
+                  onChange={(e) => setDriverPassword(e.target.value)}
+                  placeholder={driverEditId ? "Leave blank to keep current" : "At least 8 characters"}
+                  required={!driverEditId}
+                />
+              </label>
+              <label className="field">
+                <span>Assigned bus (optional)</span>
+                <select value={driverBusId} onChange={(e) => setDriverBusId(e.target.value)}>
+                  <option value="">None</option>
+                  {buses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.busNumber}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Assigned route (optional)</span>
+                <select value={driverRouteId} onChange={(e) => setDriverRouteId(e.target.value)}>
+                  <option value="">None</option>
+                  {routes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.code} · {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="admin-check">
                 <input
                   type="checkbox"
@@ -592,45 +665,56 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
             <section className="driver-panel" aria-label="Drivers list">
               <h2 className="driver-section-title">Drivers ({drivers.length})</h2>
               <ul className="admin-list">
-                {drivers.map((d) => (
-                  <li key={d.id} className="admin-item">
-                    <div>
-                      <strong>{d.name}</strong>
-                      <div className="admin-sub">
-                        {d.email} · {d.isActive ? "Active" : "Blocked"}
+                {drivers.map((d) => {
+                  const busLabel = buses.find((b) => b.id === d.assignedBusId)?.busNumber;
+                  const routeLabel = routes.find((r) => r.id === d.assignedRouteId)?.code;
+                  return (
+                    <li key={d.id} className="admin-item">
+                      <div>
+                        <strong>{d.name}</strong>
+                        <div className="admin-sub">
+                          {d.email} · {d.isActive ? "Active" : "Blocked"}
+                          {busLabel && routeLabel ? ` · ${busLabel} (${routeLabel})` : ""}
+                        </div>
                       </div>
-                    </div>
-                    <div className="admin-item-actions">
-                      <button
-                        type="button"
-                        className="btn-sm"
-                        onClick={() => {
-                          setDriverEditId(d.id);
-                          setDriverName(d.name);
-                          setDriverEmail(d.email);
-                          setDriverActive(d.isActive);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-sm btn-danger"
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            setDrivers(await deleteAdminDriver(d.id));
-                            if (driverEditId === d.id) resetDriverForm();
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                      <div className="admin-item-actions">
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          onClick={() => {
+                            setDriverEditId(d.id);
+                            setDriverName(d.name);
+                            setDriverEmail(d.email);
+                            setDriverPassword("");
+                            setDriverActive(d.isActive);
+                            setDriverBusId(d.assignedBusId ? String(d.assignedBusId) : "");
+                            setDriverRouteId(d.assignedRouteId ? String(d.assignedRouteId) : "");
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-sm btn-danger"
+                          onClick={async () => {
+                            setActionError(null);
+                            setBusy(true);
+                            try {
+                              setDrivers(await deleteAdminDriver(d.id));
+                              if (driverEditId === d.id) resetDriverForm();
+                            } catch (err) {
+                              setActionError(err instanceof Error ? err.message : "Could not delete driver.");
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           </div>

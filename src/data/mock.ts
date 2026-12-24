@@ -5,9 +5,8 @@
 import type {
   AdminBus,
   AdminDriver,
+  AuthUser,
   BusTiming,
-  DemoAdminUser,
-  DemoDriverUser,
   DriverAssignment,
   Route,
 } from "../types";
@@ -70,8 +69,8 @@ export const mockTimings: BusTiming[] = [
 ];
 
 
-/** Demo driver user and assignment (no real auth or GPS yet). */
-export const mockDriverUser: DemoDriverUser = {
+/** Sample driver user and assignment (reference only). */
+export const mockDriverUser: AuthUser = {
   id: 1,
   name: "Demo Driver",
   email: "driver.demo@manit.ac.in",
@@ -84,9 +83,7 @@ export const mockDriverAssignment: DriverAssignment = {
   route: mockRoutes[0],
 };
 
-
-/** Demo admin user and sample admin management lists. */
-export const mockAdminUser: DemoAdminUser = {
+export const mockAdminUser: AuthUser = {
   id: 1,
   name: "Demo Admin",
   email: "admin.demo@manit.ac.in",
@@ -100,6 +97,6 @@ export const mockAdminBuses: AdminBus[] = [
 ];
 
 export const mockAdminDrivers: AdminDriver[] = [
-  { id: 1, name: "Ramesh Kumar (sample)", email: "driver1.demo@manit.ac.in", isActive: true },
-  { id: 2, name: "Suresh Verma (sample)", email: "driver2.demo@manit.ac.in", isActive: true },
+  { id: 1, name: "Ramesh Kumar (sample)", email: "driver1.demo@manit.ac.in", isActive: true, assignedBusId: null, assignedRouteId: null },
+  { id: 2, name: "Suresh Verma (sample)", email: "driver2.demo@manit.ac.in", isActive: true, assignedBusId: null, assignedRouteId: null },
 ];

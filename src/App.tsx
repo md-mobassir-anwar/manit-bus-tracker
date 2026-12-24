@@ -7,8 +7,8 @@ import DriverHomePage from "./pages/driver/DriverHomePage";
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
 import AdminPage from "./pages/admin/AdminPage";
 import BottomNav, { type PublicPage } from "./components/BottomNav";
-import type { DemoAdminUser, DemoDriverUser } from "./types";
-import { getDemoAdmin, getDemoDriver } from "./services/api";
+import type { AuthUser } from "./types";
+import { getAuthUser } from "./services/api";
 
 type AppRoute = PublicPage | "driver" | "driver-login" | "admin" | "admin-login";
 
@@ -33,22 +33,38 @@ function pathFromRoute(route: AppRoute): string {
 }
 
 export default function App() {
-  const [driver, setDriver] = useState<DemoDriverUser | null>(() => getDemoDriver());
-  const [admin, setAdmin] = useState<DemoAdminUser | null>(() => getDemoAdmin());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [route, setRoute] = useState<AppRoute>(() => routeFromPath(window.location.pathname));
 
   useEffect(() => {
+    let cancelled = false;
+    getAuthUser()
+      .then((u) => {
+        if (!cancelled) setUser(u);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const onPopState = () => {
-      setDriver(getDemoDriver());
-      setAdmin(getDemoAdmin());
       setRoute(routeFromPath(window.location.pathname));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Guard /driver and /admin demo routes
+  const driver = user?.role === "driver" ? user : null;
+  const admin = user?.role === "admin" ? user : null;
+
+  // Guard /driver and /admin routes once auth cookie check finishes
   useEffect(() => {
+    if (!authChecked) return;
     if (route === "driver" && !driver) {
       window.history.replaceState(null, "", "/driver/login");
       setRoute("driver-login");
@@ -62,7 +78,7 @@ export default function App() {
       window.history.replaceState(null, "", "/admin");
       setRoute("admin");
     }
-  }, [route, driver, admin]);
+  }, [authChecked, route, driver, admin]);
 
   function navigate(next: AppRoute) {
     if (next === route) return;
@@ -82,38 +98,45 @@ export default function App() {
         {route === "live" && <LiveMapPage />}
         {route === "routes" && <RoutesAndStopsPage />}
         {route === "timings" && <BusTimingsPage />}
-        {route === "driver-login" && (
+
+        {isStaffPage && !authChecked && (
+          <div className="driver-page">
+            <p className="routes-status">Checking session…</p>
+          </div>
+        )}
+
+        {authChecked && route === "driver-login" && (
           <DriverLoginPage
-            onLoginSuccess={(user) => {
-              setDriver(user);
+            onLoginSuccess={(u) => {
+              setUser(u);
               navigate("driver");
             }}
             onBackToMap={() => navigate("live")}
           />
         )}
-        {route === "driver" && driver && (
+        {authChecked && route === "driver" && driver && (
           <DriverHomePage
             driver={driver}
             onLoggedOut={() => {
-              setDriver(null);
+              setUser(null);
               navigate("driver-login");
             }}
           />
         )}
-        {route === "admin-login" && (
+        {authChecked && route === "admin-login" && (
           <AdminLoginPage
-            onLoginSuccess={(user) => {
-              setAdmin(user);
+            onLoginSuccess={(u) => {
+              setUser(u);
               navigate("admin");
             }}
             onBackToMap={() => navigate("live")}
           />
         )}
-        {route === "admin" && admin && (
+        {authChecked && route === "admin" && admin && (
           <AdminPage
             admin={admin}
             onLoggedOut={() => {
-              setAdmin(null);
+              setUser(null);
               navigate("admin-login");
             }}
           />

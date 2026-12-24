@@ -1,8 +1,12 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import { testDbConnection } from "./config/db.js";
 import publicRouter from "./routes/public.js";
+import authRouter from "./routes/auth.js";
+import driverRouter from "./routes/driver.js";
+import adminRouter from "./routes/admin.js";
 
 const app = express();
 
@@ -21,6 +25,7 @@ app.use(
     credentials: true,
   }),
 );
+app.use(cookieParser());
 app.use(express.json());
 
 app.get("/api/health", async (_req, res) => {
@@ -33,6 +38,9 @@ app.get("/api/health", async (_req, res) => {
 });
 
 app.use("/api/public", publicRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/driver", driverRouter);
+app.use("/api/admin", adminRouter);
 
 app.use((_req, res) => {
   res.status(404).json({

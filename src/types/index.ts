@@ -41,12 +41,11 @@ export interface BusTiming {
   note?: string;
 }
 
-
-export interface DemoDriverUser {
+export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: "driver";
+  role: "driver" | "admin";
 }
 
 export interface DriverAssignment {
@@ -57,15 +56,8 @@ export interface DriverAssignment {
 
 export interface DriverTrip {
   status: "idle" | "running";
+  tripId?: number;
   startedAt: string | null;
-}
-
-
-export interface DemoAdminUser {
-  id: number;
-  name: string;
-  email: string;
-  role: "admin";
 }
 
 export interface AdminBus {
@@ -81,4 +73,6 @@ export interface AdminDriver {
   name: string;
   email: string;
   isActive: boolean;
+  assignedBusId: number | null;
+  assignedRouteId: number | null;
 }

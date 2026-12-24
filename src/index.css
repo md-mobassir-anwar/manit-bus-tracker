@@ -435,7 +435,8 @@ body { overscroll-behavior: none; }
   font-size: 0.88rem;
   font-weight: 600;
 }
-.field input {
+.field input,
+.field select {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -445,7 +446,8 @@ body { overscroll-behavior: none; }
   font-weight: 400;
   background: #fff;
 }
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: 3px solid rgba(30, 58, 138, 0.25);
   border-color: var(--brand);
 }

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import type { DemoAdminUser } from "../../types";
-import { demoAdminGoogleLogin, demoAdminLogin } from "../../services/api";
+import type { AuthUser } from "../../types";
+import { staffLogin } from "../../services/api";
 
 interface AdminLoginPageProps {
-  onLoginSuccess: (user: DemoAdminUser) => void;
+  onLoginSuccess: (user: AuthUser) => void;
   onBackToMap: () => void;
 }
 
@@ -18,33 +18,19 @@ export default function AdminLoginPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter any email and password to continue in demo mode.");
+    if (!email.trim() || !password) {
+      setError("Please enter your email and password.");
       return;
     }
 
     setError(null);
     setBusy(true);
     try {
-      const user = await demoAdminLogin(email);
-      setPassword(""); // Never retain password in memory
-      onLoginSuccess(user);
-    } catch {
-      setError("Could not sign in. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleGoogleDemo() {
-    setError(null);
-    setBusy(true);
-    try {
-      const user = await demoAdminGoogleLogin();
+      const user = await staffLogin(email, password, "admin");
       setPassword("");
       onLoginSuccess(user);
-    } catch {
-      setError("Could not sign in with demo Google account.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -56,10 +42,9 @@ export default function AdminLoginPage({
         <div className="driver-card-top">
           <div className="title">
             <h1>Admin Sign In</h1>
-            <span className="chip">Demo login</span>
           </div>
           <p className="driver-note">
-            Demo login only — no real authentication, backend, or password storage.
+            Sign in with your admin email and password.
           </p>
         </div>
 
@@ -70,7 +55,7 @@ export default function AdminLoginPage({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin.demo@manit.ac.in"
+              placeholder="admin@manit.ac.in"
               autoComplete="email"
               disabled={busy}
             />
@@ -82,7 +67,7 @@ export default function AdminLoginPage({
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter any demo password"
+              placeholder="Enter your password"
               autoComplete="current-password"
               disabled={busy}
             />
@@ -95,25 +80,9 @@ export default function AdminLoginPage({
           )}
 
           <button type="submit" className="btn-primary" disabled={busy}>
-            {busy ? "Signing in…" : "Demo Sign In"}
+            {busy ? "Signing in…" : "Sign In"}
           </button>
         </form>
-
-        <div className="driver-divider">
-          <span>or</span>
-        </div>
-
-        <button
-          type="button"
-          className="btn-google"
-          onClick={handleGoogleDemo}
-          disabled={busy}
-        >
-          <span className="google-g" aria-hidden="true">
-            G
-          </span>
-          <span>Sign in with Google</span>
-        </button>
 
         <button type="button" className="btn-link" onClick={onBackToMap}>
           ← Back to Student Live Map

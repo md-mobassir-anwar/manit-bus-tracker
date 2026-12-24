@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import type { DemoDriverUser, DriverAssignment, DriverTrip } from "../../types";
+import type { AuthUser, DriverAssignment, DriverTrip } from "../../types";
 import {
-  demoDriverLogout,
   endDriverTrip,
   getDriverAssignment,
   getDriverTrip,
+  staffLogout,
   startDriverTrip,
 } from "../../services/api";
 import { clockTime } from "../../utils/time";
 
 interface DriverHomePageProps {
-  driver: DemoDriverUser;
+  driver: AuthUser;
   onLoggedOut: () => void;
 }
 
@@ -18,6 +18,8 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
   const [assignment, setAssignment] = useState<DriverAssignment | null>(null);
   const [trip, setTrip] = useState<DriverTrip>({ status: "idle", startedAt: null });
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
@@ -31,8 +33,10 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
         setTrip(t);
         setStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((err) => {
+        if (cancelled) return;
+        setErrorMsg(err instanceof Error ? err.message : "Could not load driver assignment.");
+        setStatus("error");
       });
 
     return () => {
@@ -41,22 +45,28 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
   }, []);
 
   async function handleStartTrip() {
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await startDriverTrip();
       setTrip(updated);
       setConfirmEnd(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not start trip.");
     } finally {
       setBusy(false);
     }
   }
 
   async function handleConfirmEndTrip() {
+    setActionError(null);
     setBusy(true);
     try {
       const updated = await endDriverTrip();
       setTrip(updated);
       setConfirmEnd(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not end trip.");
     } finally {
       setBusy(false);
     }
@@ -65,7 +75,7 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
   async function handleLogout() {
     setBusy(true);
     try {
-      await demoDriverLogout();
+      await staffLogout();
       onLoggedOut();
     } finally {
       setBusy(false);
@@ -81,7 +91,6 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
           <div>
             <div className="title">
               <h1>Driver Console</h1>
-              <span className="chip">Demo mode</span>
             </div>
             <p className="driver-signed-in">Signed in as {driver.email}</p>
           </div>
@@ -96,9 +105,7 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
         </header>
 
         {status === "loading" && <p className="routes-status">Loading assignment…</p>}
-        {status === "error" && (
-          <p className="routes-status error">Could not load driver assignment. Please refresh.</p>
-        )}
+        {status === "error" && <p className="routes-status error">{errorMsg}</p>}
 
         {status === "ready" && assignment && (
           <>
@@ -135,9 +142,15 @@ export default function DriverHomePage({ driver, onLoggedOut }: DriverHomePagePr
 
               <p className="driver-note">
                 {isRunning && trip.startedAt
-                  ? `Started at ${clockTime(trip.startedAt)} (demo only — no live GPS sent).`
-                  : "Press Start Trip when you are ready to begin (demo only — no live GPS)."}
+                  ? `Started at ${clockTime(trip.startedAt)}.`
+                  : "Press Start Trip when you are ready to begin."}
               </p>
+
+              {actionError && (
+                <p className="driver-error" role="alert" style={{ marginTop: 10 }}>
+                  {actionError}
+                </p>
+              )}
 
               {!isRunning ? (
                 <button
