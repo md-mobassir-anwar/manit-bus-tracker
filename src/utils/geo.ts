@@ -20,3 +20,10 @@ export function bearingDeg(aLat: number, aLng: number, bLat: number, bLng: numbe
     Math.sin(rad(aLat)) * Math.cos(rad(bLat)) * Math.cos(rad(bLng - aLng));
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
+
+// MANIT Bhopal (approx. campus centre)
+export const MANIT_CENTER: [number, number] = [23.213, 77.4065];
+
+export function getManitZoom(): number {
+  return window.innerWidth < 640 ? 14 : 15;
+}

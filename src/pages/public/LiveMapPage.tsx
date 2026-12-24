@@ -8,14 +8,15 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import type { LiveBus, Route } from "../../types";
+import type { LiveBus, Route, Stop } from "../../types";
 import { getLiveBuses, getRoutes, subscribeToLiveBuses } from "../../services/api";
 import BusMarker from "../../components/BusMarker";
 import BusDetailsSheet from "../../components/BusDetailsSheet";
+import StopEtaSheet from "../../components/StopEtaSheet";
+import MapPanControls from "../../components/MapPanControls";
+import { getManitZoom, MANIT_CENTER } from "../../utils/geo";
 import { timeAgo } from "../../utils/time";
 
-// MANIT Bhopal (approx. campus centre)
-const MANIT_CENTER: [number, number] = [23.213, 77.4065];
 const STALE_AFTER_MS = 60_000;
 
 interface LiveMapPageProps {
@@ -32,13 +33,13 @@ function MapClickCloser({ onClick }: { onClick: () => void }) {
 function MapFocusController({
   focusTarget,
 }: {
-  focusTarget: { lat: number; lng: number; seq: number } | null;
+  focusTarget: { lat: number; lng: number; zoom?: number; seq: number } | null;
 }) {
   const map = useMap();
 
   useEffect(() => {
     if (!focusTarget) return;
-    const zoom = Math.max(map.getZoom(), 15);
+    const zoom = focusTarget.zoom ?? Math.max(map.getZoom(), 15);
     map.flyTo([focusTarget.lat, focusTarget.lng], zoom, { duration: 0.6 });
   }, [map, focusTarget]);
 
@@ -49,9 +50,11 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [buses, setBuses] = useState<LiveBus[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedStop, setSelectedStop] = useState<Stop | null>(null);
   const [focusTarget, setFocusTarget] = useState<{
     lat: number;
     lng: number;
+    zoom?: number;
     seq: number;
   } | null>(null);
   const [listOpen, setListOpen] = useState(false);
@@ -92,9 +95,19 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
 
   const routeById = useMemo(() => new Map(routes.map((r) => [r.id, r])), [routes]);
   const selectedBus = buses.find((b) => b.busId === selectedId);
-  const initialZoom = window.innerWidth < 640 ? 14 : 15;
+  const initialZoom = getManitZoom();
+
+  function handleCenterCampus() {
+    setFocusTarget((prev) => ({
+      lat: MANIT_CENTER[0],
+      lng: MANIT_CENTER[1],
+      zoom: getManitZoom(),
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }
 
   function handleSelectFromList(bus: LiveBus) {
+    setSelectedStop(null);
     setSelectedId(bus.busId);
     setFocusTarget((prev) => ({
       lat: bus.lat,
@@ -108,14 +121,29 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
 
   return (
     <div className="page">
-      <MapContainer center={MANIT_CENTER} zoom={initialZoom} className="map" zoomControl={false}>
+      <MapContainer
+        center={MANIT_CENTER}
+        zoom={initialZoom}
+        className="map"
+        zoomControl={false}
+        dragging={true}
+        touchZoom={true}
+        scrollWheelZoom={true}
+        keyboard={true}
+      >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
         />
-        <MapClickCloser onClick={() => setSelectedId(null)} />
+        <MapClickCloser
+          onClick={() => {
+            setSelectedId(null);
+            setSelectedStop(null);
+          }}
+        />
         <MapFocusController focusTarget={focusTarget} />
+        <MapPanControls />
 
         {routes.map((route) => (
           <Polyline
@@ -130,8 +158,14 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
             <CircleMarker
               key={`stop-${route.id}-${stop.id}`}
               center={[stop.lat, stop.lng]}
-              radius={6}
+              radius={7}
               pathOptions={{ color: route.color, weight: 3, fillColor: "#fff", fillOpacity: 1 }}
+              eventHandlers={{
+                click: () => {
+                  setSelectedId(null);
+                  setSelectedStop(stop);
+                },
+              }}
             >
               <Tooltip direction="top" offset={[0, -6]}>
                 {stop.name}
@@ -149,7 +183,10 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
               color={routeById.get(bus.routeId)?.color ?? "#64748b"}
               selected={bus.busId === selectedId}
               stale={isStale}
-              onSelect={setSelectedId}
+              onSelect={(id) => {
+                setSelectedStop(null);
+                setSelectedId(id);
+              }}
             />
           );
         })}
@@ -198,14 +235,23 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              className="live-buses-toggle"
-              aria-expanded={listOpen}
-              onClick={() => setListOpen((v) => !v)}
-            >
-              Live buses ({buses.length}) {listOpen ? "▲" : "▼"}
-            </button>
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="live-buses-toggle"
+                onClick={handleCenterCampus}
+              >
+                MANIT Campus
+              </button>
+              <button
+                type="button"
+                className="live-buses-toggle"
+                aria-expanded={listOpen}
+                onClick={() => setListOpen((v) => !v)}
+              >
+                Live buses ({buses.length}) {listOpen ? "▲" : "▼"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -268,6 +314,16 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
           route={routeById.get(selectedBus.routeId)}
           now={now}
           onClose={() => setSelectedId(null)}
+        />
+      )}
+
+      {selectedStop && (
+        <StopEtaSheet
+          stop={selectedStop}
+          routes={routes}
+          buses={buses}
+          now={now}
+          onClose={() => setSelectedStop(null)}
         />
       )}
     </div>

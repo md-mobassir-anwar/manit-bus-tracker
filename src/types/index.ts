@@ -24,8 +24,10 @@ export interface LiveBus {
   routeId: number;
   lat: number;
   lng: number;
-  /** 0–359 degrees, 0 = north */
-  heading: number;
+  /** 0–359 degrees, 0 = north, null if unknown */
+  heading: number | null;
+  /** Recent average speed in km/h, null if unknown */
+  speedKmh?: number | null;
   nextStopId: number;
   nextStopName: string;
   /** ISO time of the last GPS update */

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
-import type { Route } from "../../types";
-import { getRoutes } from "../../services/api";
-
-// MANIT Bhopal (approx. campus centre)
-const MANIT_CENTER: [number, number] = [23.213, 77.4065];
+import type { LiveBus, Route, Stop } from "../../types";
+import { getLiveBuses, getRoutes, subscribeToLiveBuses } from "../../services/api";
+import CampusCenterButton from "../../components/CampusCenterButton";
+import MapPanControls from "../../components/MapPanControls";
+import StopEtaSheet from "../../components/StopEtaSheet";
+import { getManitZoom, MANIT_CENTER } from "../../utils/geo";
 
 /** Fits the map view to the currently selected route's stops. */
 function FitRouteBounds({ route }: { route: Route | undefined }) {
@@ -22,18 +23,24 @@ function FitRouteBounds({ route }: { route: Route | undefined }) {
 
 export default function RoutesAndStopsPage() {
   const [routes, setRoutes] = useState<Route[]>([]);
+  const [buses, setBuses] = useState<LiveBus[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
+  const [selectedStop, setSelectedStop] = useState<Stop | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    let stop: (() => void) | undefined;
     let cancelled = false;
 
-    getRoutes()
-      .then((data) => {
+    Promise.all([getRoutes(), getLiveBuses()])
+      .then(([data, live]) => {
         if (cancelled) return;
         setRoutes(data);
+        setBuses(live);
         setSelectedRouteId(data[0]?.id ?? null);
         setStatus("ready");
+        stop = subscribeToLiveBuses({ onUpdate: setBuses });
       })
       .catch(() => {
         if (!cancelled) setStatus("error");
@@ -41,22 +48,40 @@ export default function RoutesAndStopsPage() {
 
     return () => {
       cancelled = true;
+      stop?.();
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedStop) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [selectedStop]);
+
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0];
-  const initialZoom = window.innerWidth < 640 ? 14 : 15;
+  const initialZoom = getManitZoom();
 
   return (
     <div className="routes-page">
       <div className="routes-map-wrap">
-        <MapContainer center={MANIT_CENTER} zoom={initialZoom} className="map" zoomControl={false}>
+        <MapContainer
+          center={MANIT_CENTER}
+          zoom={initialZoom}
+          className="map"
+          zoomControl={false}
+          dragging={true}
+          touchZoom={true}
+          scrollWheelZoom={true}
+          keyboard={true}
+        >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             maxZoom={19}
           />
           <FitRouteBounds route={selectedRoute} />
+          <CampusCenterButton />
+          <MapPanControls />
 
           {selectedRoute && selectedRoute.stops.length > 0 && (
             <>
@@ -77,6 +102,9 @@ export default function RoutesAndStopsPage() {
                     fillColor: "#fff",
                     fillOpacity: 1,
                   }}
+                  eventHandlers={{
+                    click: () => setSelectedStop(stop),
+                  }}
                 >
                   <Tooltip direction="top" offset={[0, -6]}>
                     {idx + 1}. {stop.name}
@@ -94,7 +122,9 @@ export default function RoutesAndStopsPage() {
             <h1>Routes &amp; Stops</h1>
             <span className="chip">Sample data</span>
           </div>
-          <p className="routes-subtitle">Tap a route to view its path and stops on the map.</p>
+          <p className="routes-subtitle">
+            Tap a route to view its path, or tap any stop for estimated bus arrival.
+          </p>
         </header>
 
         {status === "loading" && <p className="routes-status">Loading routes…</p>}
@@ -109,38 +139,62 @@ export default function RoutesAndStopsPage() {
             {routes.map((route) => {
               const isSelected = route.id === selectedRoute?.id;
               return (
-                <button
+                <div
                   key={route.id}
-                  type="button"
                   role="listitem"
                   className={`route-card${isSelected ? " is-selected" : ""}`}
                   style={{ "--route-color": route.color } as React.CSSProperties}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedRouteId(route.id)}
                 >
-                  <div className="route-card-head">
-                    <span className="route-badge">
-                      <span className="dot" style={{ background: route.color }} />
-                      {route.code}
-                    </span>
-                    <span className="route-name">{route.name}</span>
-                    <span className="route-count">{route.stops.length} stops</span>
-                  </div>
+                  <button
+                    type="button"
+                    className="route-card-btn"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedRouteId(route.id)}
+                  >
+                    <div className="route-card-head">
+                      <span className="route-badge">
+                        <span className="dot" style={{ background: route.color }} />
+                        {route.code}
+                      </span>
+                      <span className="route-name">{route.name}</span>
+                      <span className="route-count">{route.stops.length} stops</span>
+                    </div>
+                  </button>
 
                   <ol className="stop-list">
                     {route.stops.map((stop, idx) => (
-                      <li key={`${route.id}-${stop.id}`} className="stop-item">
-                        <span className="stop-num">{idx + 1}</span>
-                        <span className="stop-name">{stop.name}</span>
+                      <li key={`${route.id}-${stop.id}`}>
+                        <button
+                          type="button"
+                          className="stop-item-btn"
+                          onClick={() => {
+                            setSelectedRouteId(route.id);
+                            setSelectedStop(stop);
+                          }}
+                        >
+                          <span className="stop-num">{idx + 1}</span>
+                          <span className="stop-name">{stop.name}</span>
+                          <span className="stop-eta-hint">ETA ›</span>
+                        </button>
                       </li>
                     ))}
                   </ol>
-                </button>
+                </div>
               );
             })}
           </div>
         )}
       </section>
+
+      {selectedStop && (
+        <StopEtaSheet
+          stop={selectedStop}
+          routes={routes}
+          buses={buses}
+          now={now}
+          onClose={() => setSelectedStop(null)}
+        />
+      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ interface Props {
 /** A bus on the map: coloured pill with the bus number and a direction arrow. */
 export default function BusMarker({ bus, color, selected, stale = false, onSelect }: Props) {
   const pinColor = stale ? "#64748b" : color;
+  const heading = bus.heading ?? 0;
 
   const icon = useMemo(
     () =>
@@ -22,11 +23,11 @@ export default function BusMarker({ bus, color, selected, stale = false, onSelec
         iconSize: [0, 0], // size comes from CSS
         html: `
           <div class="bus-pin ${selected ? "is-selected" : ""} ${stale ? "is-stale" : ""}" style="--route:${pinColor}">
-            <span class="bus-arrow" style="transform: rotate(${bus.heading}deg)">▲</span>
+            <span class="bus-arrow" style="transform: rotate(${heading}deg)">▲</span>
             <span class="bus-label">${bus.busNumber.replace("MANIT-", "")}</span>
           </div>`,
       }),
-    [pinColor, selected, stale, bus.heading, bus.busNumber],
+    [pinColor, selected, stale, heading, bus.busNumber],
   );
 
   return (

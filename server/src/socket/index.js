@@ -58,16 +58,48 @@ async function findNextStop(routeId, lat, lng) {
   return { nextStopId: next.id, nextStopName: next.name };
 }
 
+function bearingDeg(aLat, aLng, bLat, bLng) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const y = Math.sin(rad(bLng - aLng)) * Math.cos(rad(bLat));
+  const x =
+    Math.cos(rad(aLat)) * Math.sin(rad(bLat)) -
+    Math.sin(rad(aLat)) * Math.cos(rad(bLat)) * Math.cos(rad(bLng - aLng));
+  return Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360);
+}
+
+async function getRecentAverageSpeedKmh(tripId, fallbackSpeedKmh) {
+  const [rows] = await pool.query(
+    `SELECT AVG(speed_kmh) AS avgSpeed
+     FROM (
+       SELECT speed_kmh
+       FROM trip_locations
+       WHERE trip_id = ? AND speed_kmh IS NOT NULL
+       ORDER BY id DESC
+       LIMIT 5
+     ) recent`,
+    [tripId],
+  );
+  const avg = rows[0]?.avgSpeed;
+  if (avg != null && Number.isFinite(Number(avg))) {
+    return Math.round(Number(avg));
+  }
+  return fallbackSpeedKmh != null && Number.isFinite(Number(fallbackSpeedKmh))
+    ? Math.round(Number(fallbackSpeedKmh))
+    : null;
+}
+
 /** Public list of currently running trips with their latest position (no driver details). */
 export async function getLiveBusesFromDb() {
   const [rows] = await pool.query(
     `SELECT
+       t.id AS tripId,
        b.id AS busId,
        b.bus_number AS busNumber,
        t.route_id AS routeId,
        bl.lat,
        bl.lng,
-       COALESCE(bl.heading, 0) AS heading,
+       bl.heading AS heading,
+       bl.speed_kmh AS speedKmh,
        bl.updated_at AS updatedAt
      FROM trips t
      JOIN buses b ON b.id = t.bus_id
@@ -81,13 +113,15 @@ export async function getLiveBusesFromDb() {
       const lat = Number(row.lat);
       const lng = Number(row.lng);
       const { nextStopId, nextStopName } = await findNextStop(row.routeId, lat, lng);
+      const speedKmh = await getRecentAverageSpeedKmh(row.tripId, row.speedKmh);
       return {
         busId: row.busId,
         busNumber: row.busNumber,
         routeId: row.routeId,
         lat,
         lng,
-        heading: Number(row.heading) || 0,
+        heading: row.heading != null ? Number(row.heading) : null,
+        speedKmh,
         nextStopId,
         nextStopName,
         updatedAt: new Date(row.updatedAt).toISOString(),
@@ -172,10 +206,10 @@ export function initSocket(httpServer, app) {
         payload?.speed != null && Number.isFinite(Number(payload.speed))
           ? Math.max(0, Math.round(Number(payload.speed)))
           : null;
-      const heading =
+      let heading =
         payload?.heading != null && Number.isFinite(Number(payload.heading))
           ? ((Math.round(Number(payload.heading)) % 360) + 360) % 360
-          : 0;
+          : null;
       const recordedMs = payload?.recordedAt ? Date.parse(payload.recordedAt) : Date.now();
 
       const allowOutsideBhopal =
@@ -225,15 +259,22 @@ export function initSocket(httpServer, app) {
         }
 
         const [prevRows] = await pool.query(
-          "SELECT lat, lng, updated_at AS updatedAt FROM bus_live WHERE bus_id = ? AND trip_id = ?",
+          "SELECT lat, lng, heading, updated_at AS updatedAt FROM bus_live WHERE bus_id = ? AND trip_id = ?",
           [trip.busId, trip.id],
         );
         if (prevRows.length > 0) {
+          const prevLat = Number(prevRows[0].lat);
+          const prevLng = Number(prevRows[0].lng);
           const dtSec = (nowMs - new Date(prevRows[0].updatedAt).getTime()) / 1000;
-          if (dtSec > 0.5) {
-            const dist = distanceM(Number(prevRows[0].lat), Number(prevRows[0].lng), lat, lng);
-            if (dist / dtSec > MAX_SPEED_MPS) {
-              return reply({ ok: false, error: "Ignored unrealistic GPS jump (> 120 km/h)." });
+          const dist = distanceM(prevLat, prevLng, lat, lng);
+          if (dtSec > 0.5 && dist / dtSec > MAX_SPEED_MPS) {
+            return reply({ ok: false, error: "Ignored unrealistic GPS jump (> 120 km/h)." });
+          }
+          if (heading == null) {
+            if (dist >= 5) {
+              heading = bearingDeg(prevLat, prevLng, lat, lng);
+            } else if (prevRows[0].heading != null) {
+              heading = Number(prevRows[0].heading);
             }
           }
         }
@@ -271,6 +312,7 @@ export function initSocket(httpServer, app) {
         lastAcceptedByTrip.set(tripId, nowMs);
 
         const { nextStopId, nextStopName } = await findNextStop(trip.routeId, lat, lng);
+        const avgSpeedKmh = await getRecentAverageSpeedKmh(trip.id, speedKmh);
         const liveBus = {
           busId: trip.busId,
           busNumber: trip.busNumber,
@@ -278,6 +320,7 @@ export function initSocket(httpServer, app) {
           lat,
           lng,
           heading,
+          speedKmh: avgSpeedKmh,
           nextStopId,
           nextStopName,
           updatedAt: nowDate.toISOString(),

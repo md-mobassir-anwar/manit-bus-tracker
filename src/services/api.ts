@@ -153,7 +153,7 @@ export function connectDriverSocket(
     const heading =
       pos.coords.heading != null && Number.isFinite(pos.coords.heading)
         ? Math.round(pos.coords.heading)
-        : 0;
+        : null;
 
     socket.emit(
       "driver:location",
