@@ -1,0 +1,33 @@
+// Shared data shapes. The real server (later) must return the same shapes.
+// Public types never contain driver details.
+
+export interface Stop {
+  id: number;
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface Route {
+  id: number;
+  code: string; // e.g. "R1"
+  name: string;
+  color: string; // e.g. "#2563EB"
+  /** Stops in travel order. The bus goes from the last stop back to the first. */
+  stops: Stop[];
+}
+
+/** Latest public position of one running bus. */
+export interface LiveBus {
+  busId: number;
+  busNumber: string;
+  routeId: number;
+  lat: number;
+  lng: number;
+  /** 0–359 degrees, 0 = north */
+  heading: number;
+  nextStopId: number;
+  nextStopName: string;
+  /** ISO time of the last GPS update */
+  updatedAt: string;
+}
