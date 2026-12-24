@@ -2,7 +2,7 @@
 // Positions are approximate and only for testing the map.
 // Only src/services/api.ts may import this file.
 
-import type { Route } from "../types";
+import type { BusTiming, Route } from "../types";
 
 const mainGate = { id: 1, name: "MANIT Main Gate", lat: 23.2128, lng: 77.4093 };
 
@@ -38,4 +38,25 @@ export const mockBuses = [
   { busId: 1, busNumber: "MANIT-01", routeId: 1, startProgress: 0.0, speedMps: 9 },
   { busId: 2, busNumber: "MANIT-02", routeId: 1, startProgress: 0.5, speedMps: 8 },
   { busId: 3, busNumber: "MANIT-03", routeId: 2, startProgress: 0.2, speedMps: 11 },
+];
+
+
+/** Sample bus departure times (24-hour IST). Replace with real timetable later. */
+export const mockTimings: BusTiming[] = [
+  { id: 1, routeId: 1, departureTime: "07:45", fromStopName: "MANIT Main Gate" },
+  { id: 2, routeId: 1, departureTime: "08:30", fromStopName: "MANIT Main Gate" },
+  { id: 3, routeId: 1, departureTime: "09:30", fromStopName: "MANIT Main Gate" },
+  { id: 4, routeId: 1, departureTime: "11:00", fromStopName: "MANIT Main Gate" },
+  { id: 5, routeId: 1, departureTime: "13:30", fromStopName: "MANIT Main Gate" },
+  { id: 6, routeId: 1, departureTime: "16:15", fromStopName: "MANIT Main Gate" },
+  { id: 7, routeId: 1, departureTime: "17:30", fromStopName: "MANIT Main Gate" },
+  { id: 8, routeId: 1, departureTime: "19:00", fromStopName: "MANIT Main Gate", note: "Last campus loop" },
+
+  { id: 9, routeId: 2, departureTime: "08:00", fromStopName: "MANIT Main Gate" },
+  { id: 10, routeId: 2, departureTime: "10:00", fromStopName: "MANIT Main Gate" },
+  { id: 11, routeId: 2, departureTime: "12:30", fromStopName: "MANIT Main Gate" },
+  { id: 12, routeId: 2, departureTime: "15:00", fromStopName: "MANIT Main Gate" },
+  { id: 13, routeId: 2, departureTime: "17:15", fromStopName: "MANIT Main Gate" },
+  { id: 14, routeId: 2, departureTime: "18:45", fromStopName: "MANIT Main Gate" },
+  { id: 15, routeId: 2, departureTime: "20:30", fromStopName: "MANIT Main Gate", note: "Last city bus" },
 ];

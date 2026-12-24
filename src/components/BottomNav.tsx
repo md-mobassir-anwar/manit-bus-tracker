@@ -1,4 +1,4 @@
-export type PublicPage = "live" | "routes";
+export type PublicPage = "live" | "routes" | "timings";
 
 interface BottomNavProps {
   currentPage: PublicPage;
@@ -30,6 +30,18 @@ export default function BottomNav({ currentPage, onNavigate }: BottomNavProps) {
           🗺️
         </span>
         <span>Routes &amp; Stops</span>
+      </button>
+
+      <button
+        type="button"
+        className={`bottom-nav-btn${currentPage === "timings" ? " is-active" : ""}`}
+        aria-current={currentPage === "timings" ? "page" : undefined}
+        onClick={() => onNavigate("timings")}
+      >
+        <span className="bottom-nav-icon" aria-hidden="true">
+          🕒
+        </span>
+        <span>Timings</span>
       </button>
     </nav>
   );

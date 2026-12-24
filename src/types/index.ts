@@ -31,3 +31,12 @@ export interface LiveBus {
   /** ISO time of the last GPS update */
   updatedAt: string;
 }
+
+export interface BusTiming {
+  id: number;
+  routeId: number;
+  /** 24-hour "HH:MM" in India time (IST) */
+  departureTime: string;
+  fromStopName: string;
+  note?: string;
+}

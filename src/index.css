@@ -128,16 +128,24 @@ body { overscroll-behavior: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 5px;
+  padding: 8px 6px;
   border: none;
   border-radius: 12px;
   background: transparent;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--muted);
   cursor: pointer;
+}
+@media (min-width: 480px) {
+  .bottom-nav-btn {
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+  }
 }
 .bottom-nav-btn:hover { background: #f8fafc; color: var(--text); }
 .bottom-nav-btn.is-active { background: #eff6ff; color: var(--brand); }
@@ -263,3 +271,122 @@ body { overscroll-behavior: none; }
     border-bottom: none;
   }
 }
+
+
+/* ---------- Bus Timings page ---------- */
+.timings-page {
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+.timings-container {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 16px 14px 24px;
+}
+.timings-header { margin-bottom: 14px; }
+.timings-header h1 { margin: 0; font-size: 1.2rem; color: var(--brand); }
+.timings-subtitle { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+.timings-empty-banner {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.timings-grid {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 768px) {
+  .timings-container { padding: 22px 24px 32px; }
+  .timings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.timing-card {
+  background: var(--bg);
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid var(--route-color, var(--brand));
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+.timing-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.timing-route-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.timing-none-today {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.timing-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.timing-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+}
+.timing-row.is-past {
+  opacity: 0.55;
+  background: #f8fafc;
+}
+.timing-row.is-next {
+  border-color: var(--route-color, var(--brand));
+  background: #eff6ff;
+  box-shadow: 0 2px 10px rgba(30, 58, 138, 0.08);
+}
+.timing-time-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.timing-time {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.next-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--route-color, var(--brand));
+  color: #fff;
+}
+.timing-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.timing-note { color: var(--text); font-weight: 500; }

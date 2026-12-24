@@ -7,8 +7,8 @@
 //        subscribeToLiveBuses() -> Socket.IO "live:subscribe" + "bus:location"
 // Keep the function names and return shapes the same, so pages keep working.
 
-import type { LiveBus, Route } from "../types";
-import { mockRoutes } from "../data/mock";
+import type { BusTiming, LiveBus, Route } from "../types";
+import { mockRoutes, mockTimings } from "../data/mock";
 import { currentPositions, step } from "../data/simulator";
 
 /** How often the fake GPS updates, in milliseconds (real drivers: every 5 s). */
@@ -33,4 +33,10 @@ export async function getLiveBuses(): Promise<LiveBus[]> {
 export function subscribeToLiveBuses(onUpdate: (buses: LiveBus[]) => void): () => void {
   const timer = setInterval(() => onUpdate(step(FAKE_UPDATE_MS / 1000)), FAKE_UPDATE_MS);
   return () => clearInterval(timer);
+}
+
+
+export async function getTimings(): Promise<BusTiming[]> {
+  await wait(300);
+  return structuredClone(mockTimings);
 }
