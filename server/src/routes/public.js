@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { pool } from "../config/db.js";
+import { getLiveBusesFromDb } from "../socket/index.js";
 
 const router = Router();
 
@@ -117,6 +118,15 @@ router.get("/buses", async (_req, res, next) => {
       "SELECT id, bus_number AS busNumber, registration_no AS registrationNo, capacity FROM buses WHERE is_active = TRUE ORDER BY id",
     );
     res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/public/live/buses — currently running trips (no driver details)
+router.get("/live/buses", async (_req, res, next) => {
+  try {
+    res.json(await getLiveBusesFromDb());
   } catch (err) {
     next(err);
   }

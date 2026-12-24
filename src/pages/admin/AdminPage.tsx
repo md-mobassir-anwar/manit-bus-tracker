@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { AdminBus, AdminDriver, AuthUser, Route, Stop } from "../../types";
+import type {
+  AdminBus,
+  AdminDriver,
+  AdminLiveTrip,
+  AuthUser,
+  Route,
+  Stop,
+} from "../../types";
 import {
   deleteAdminBus,
   deleteAdminDriver,
@@ -7,6 +14,7 @@ import {
   deleteAdminStop,
   getAdminBuses,
   getAdminDrivers,
+  getAdminLiveTrips,
   getAdminRoutes,
   getAdminStops,
   saveAdminBus,
@@ -15,22 +23,26 @@ import {
   saveAdminStop,
   staffLogout,
 } from "../../services/api";
+import { clockTime, timeAgo } from "../../utils/time";
 
-type AdminTab = "buses" | "routes" | "stops" | "drivers";
+type AdminTab = "buses" | "routes" | "stops" | "drivers" | "live-trips";
 
 interface AdminPageProps {
   admin: AuthUser;
+  onAuthError?: (err: unknown) => boolean;
   onLoggedOut: () => void;
 }
 
-export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
+export default function AdminPage({ admin, onAuthError, onLoggedOut }: AdminPageProps) {
   const [tab, setTab] = useState<AdminTab>("buses");
   const [buses, setBuses] = useState<AdminBus[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [stops, setStops] = useState<Stop[]>([]);
   const [drivers, setDrivers] = useState<AdminDriver[]>([]);
+  const [liveTrips, setLiveTrips] = useState<AdminLiveTrip[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Bus form
@@ -65,23 +77,53 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([getAdminBuses(), getAdminRoutes(), getAdminStops(), getAdminDrivers()])
-      .then(([b, r, s, d]) => {
+    Promise.all([
+      getAdminBuses(),
+      getAdminRoutes(),
+      getAdminStops(),
+      getAdminDrivers(),
+      getAdminLiveTrips(),
+    ])
+      .then(([b, r, s, d, lt]) => {
         if (cancelled) return;
         setBuses(b);
         setRoutes(r);
         setStops(s);
         setDrivers(d);
+        setLiveTrips(lt);
         setStatus("ready");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((err) => {
+        if (cancelled) return;
+        if (onAuthError?.(err)) return;
+        setStatus("error");
       });
 
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Auto-refresh Live trips tab every 10 s
+  useEffect(() => {
+    if (tab !== "live-trips") return;
+    let cancelled = false;
+    const loadTrips = () => {
+      getAdminLiveTrips()
+        .then((lt) => {
+          if (!cancelled) setLiveTrips(lt);
+        })
+        .catch((err) => {
+          if (!cancelled) onAuthError?.(err);
+        });
+    };
+    loadTrips();
+    const timer = setInterval(loadTrips, 10_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [tab, onAuthError]);
 
   async function handleLogout() {
     setBusy(true);
@@ -118,6 +160,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
       setBuses(updated);
       resetBusForm();
     } catch (err) {
+      if (onAuthError?.(err)) return;
       setActionError(err instanceof Error ? err.message : "Could not save bus.");
     } finally {
       setBusy(false);
@@ -148,6 +191,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
       setRoutes(await getAdminRoutes());
       resetStopForm();
     } catch (err) {
+      if (onAuthError?.(err)) return;
       setActionError(err instanceof Error ? err.message : "Could not save stop.");
     } finally {
       setBusy(false);
@@ -185,6 +229,7 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
       setRoutes(updated);
       resetRouteForm();
     } catch (err) {
+      if (onAuthError?.(err)) return;
       setActionError(err instanceof Error ? err.message : "Could not save route.");
     } finally {
       setBusy(false);
@@ -209,8 +254,13 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
       setActionError("New driver password must be at least 8 characters.");
       return;
     }
+    if (Boolean(driverBusId) !== Boolean(driverRouteId)) {
+      setActionError("Please select both a bus and a route to assign, or leave both as None.");
+      return;
+    }
 
     setActionError(null);
+    setActionSuccess(null);
     setBusy(true);
     try {
       const updated = await saveAdminDriver({
@@ -223,8 +273,14 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
         assignedRouteId: driverRouteId ? Number(driverRouteId) : null,
       });
       setDrivers(updated);
+      setActionSuccess(
+        driverBusId && driverRouteId
+          ? "Driver saved and bus/route assigned."
+          : "Driver saved.",
+      );
       resetDriverForm();
     } catch (err) {
+      if (onAuthError?.(err)) return;
       setActionError(err instanceof Error ? err.message : "Could not save driver.");
     } finally {
       setBusy(false);
@@ -247,17 +303,26 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
         </header>
 
         <nav className="admin-tabs" aria-label="Admin sections">
-          {(["buses", "routes", "stops", "drivers"] as AdminTab[]).map((t) => (
+          {(
+            [
+              ["buses", "Buses"],
+              ["routes", "Routes"],
+              ["stops", "Stops"],
+              ["drivers", "Drivers"],
+              ["live-trips", `Live trips (${liveTrips.length})`],
+            ] as [AdminTab, string][]
+          ).map(([t, label]) => (
             <button
               key={t}
               type="button"
               className={`admin-tab${tab === t ? " is-active" : ""}`}
               onClick={() => {
                 setActionError(null);
+                setActionSuccess(null);
                 setTab(t);
               }}
             >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {label}
             </button>
           ))}
         </nav>
@@ -265,6 +330,11 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
         {actionError && (
           <p className="driver-error" role="alert">
             {actionError}
+          </p>
+        )}
+        {actionSuccess && (
+          <p className="driver-success" role="status">
+            {actionSuccess}
           </p>
         )}
 
@@ -718,6 +788,57 @@ export default function AdminPage({ admin, onLoggedOut }: AdminPageProps) {
               </ul>
             </section>
           </div>
+        )}
+
+        {status === "ready" && tab === "live-trips" && (
+          <section className="driver-panel" aria-label="Live trips">
+            <div className="trip-status-head">
+              <h2 className="driver-section-title">Live trips ({liveTrips.length})</h2>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={busy}
+                onClick={async () => {
+                  setActionError(null);
+                  setBusy(true);
+                  try {
+                    setLiveTrips(await getAdminLiveTrips());
+                  } catch (err) {
+                    if (onAuthError?.(err)) return;
+                    setActionError(err instanceof Error ? err.message : "Could not refresh live trips.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Refresh
+              </button>
+            </div>
+
+            {liveTrips.length === 0 ? (
+              <p className="routes-status">No active trips right now.</p>
+            ) : (
+              <ul className="admin-list">
+                {liveTrips.map((lt) => (
+                  <li key={lt.tripId} className="admin-item">
+                    <div>
+                      <span className="dot" style={{ background: lt.routeColor }} />
+                      <strong>{lt.busNumber}</strong> · {lt.routeCode} ({lt.routeName})
+                      <div className="admin-sub">
+                        Driver: <strong>{lt.driverName}</strong> · Started {clockTime(lt.startedAt)}
+                      </div>
+                      <div className="admin-sub">
+                        Last updated:{" "}
+                        {lt.lastUpdatedAt
+                          ? `${clockTime(lt.lastUpdatedAt)} (${timeAgo(lt.lastUpdatedAt)})`
+                          : "Waiting for first GPS"}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
       </div>
     </div>

@@ -10,11 +10,16 @@ interface Props {
 
 /** Bottom sheet with public bus details. Never shows driver details. */
 export default function BusDetailsSheet({ bus, route, now, onClose }: Props) {
+  const isStale = now - new Date(bus.updatedAt).getTime() > 60_000;
+
   return (
     <section className="sheet" role="dialog" aria-label={`Bus ${bus.busNumber} details`}>
       <div className="sheet-handle" aria-hidden="true" />
       <header className="sheet-header">
-        <h2>Bus {bus.busNumber}</h2>
+        <div className="title">
+          <h2>Bus {bus.busNumber}</h2>
+          {isStale && <span className="not-live-pill">Not live</span>}
+        </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close bus details">
           ✕
         </button>

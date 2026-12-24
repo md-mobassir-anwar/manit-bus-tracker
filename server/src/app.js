@@ -51,8 +51,8 @@ app.use((_req, res) => {
   });
 });
 
-app.use((err, _req, res, _next) => {
-  console.error(err);
+app.use((err, req, res, _next) => {
+  console.error(`[${req.method} ${req.originalUrl}]`, err?.code || "", err?.message || err);
   res.status(500).json({
     error: {
       code: "SERVER_ERROR",

@@ -10,7 +10,7 @@ router.use(requireAuth, requireRole("admin"));
 async function fetchBuses() {
   const [rows] = await pool.query(
     `SELECT id, bus_number AS busNumber, COALESCE(registration_no, '') AS registrationNo,
-            COALESCE(capacity, 40) AS capacity, Boolean(is_active) AS isActive
+            COALESCE(capacity, 40) AS capacity, is_active AS isActive
      FROM buses
      ORDER BY id`,
   );
@@ -379,6 +379,14 @@ router.post("/drivers", async (req, res, next) => {
         },
       });
     }
+    if (Boolean(assignedBusId) !== Boolean(assignedRouteId)) {
+      return res.status(400).json({
+        error: {
+          code: "BAD_INPUT",
+          message: "Please select both a bus and a route to assign, or leave both empty.",
+        },
+      });
+    }
 
     const passwordHash = await bcrypt.hash(password, 12);
 
@@ -420,6 +428,14 @@ router.patch("/drivers/:id", async (req, res, next) => {
     if (password && password.length < 8) {
       return res.status(400).json({
         error: { code: "BAD_INPUT", message: "New password must be at least 8 characters." },
+      });
+    }
+    if (Boolean(assignedBusId) !== Boolean(assignedRouteId)) {
+      return res.status(400).json({
+        error: {
+          code: "BAD_INPUT",
+          message: "Please select both a bus and a route to assign, or leave both empty.",
+        },
       });
     }
 
@@ -474,6 +490,45 @@ router.delete("/drivers/:id", async (req, res, next) => {
       }
     }
     res.json(await fetchDrivers());
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------- Live trips ----------
+router.get("/live-trips", async (_req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT
+         t.id AS tripId,
+         u.name AS driverName,
+         b.bus_number AS busNumber,
+         r.code AS routeCode,
+         r.name AS routeName,
+         r.color AS routeColor,
+         t.started_at AS startedAt,
+         bl.updated_at AS lastUpdatedAt
+       FROM trips t
+       JOIN users u ON u.id = t.driver_id
+       JOIN buses b ON b.id = t.bus_id
+       JOIN routes r ON r.id = t.route_id
+       LEFT JOIN bus_live bl ON bl.trip_id = t.id
+       WHERE t.status = 'running'
+       ORDER BY t.started_at DESC`,
+    );
+
+    res.json(
+      rows.map((row) => ({
+        tripId: row.tripId,
+        driverName: row.driverName,
+        busNumber: row.busNumber,
+        routeCode: row.routeCode,
+        routeName: row.routeName,
+        routeColor: row.routeColor,
+        startedAt: new Date(row.startedAt).toISOString(),
+        lastUpdatedAt: row.lastUpdatedAt ? new Date(row.lastUpdatedAt).toISOString() : null,
+      })),
+    );
   } catch (err) {
     next(err);
   }

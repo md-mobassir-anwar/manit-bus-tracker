@@ -76,3 +76,14 @@ export interface AdminDriver {
   assignedBusId: number | null;
   assignedRouteId: number | null;
 }
+
+export interface AdminLiveTrip {
+  tripId: number;
+  driverName: string;
+  busNumber: string;
+  routeCode: string;
+  routeName: string;
+  routeColor: string;
+  startedAt: string;
+  lastUpdatedAt: string | null;
+}

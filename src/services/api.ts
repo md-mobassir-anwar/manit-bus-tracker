@@ -1,9 +1,11 @@
 // THE ONLY PLACE THAT GETS DATA.
 // Pages and components must call these functions, never mock.ts directly.
 
+import { io, type Socket } from "socket.io-client";
 import type {
   AdminBus,
   AdminDriver,
+  AdminLiveTrip,
   AuthUser,
   BusTiming,
   DriverAssignment,
@@ -12,14 +14,22 @@ import type {
   Route,
   Stop,
 } from "../types";
-import { currentPositions, step } from "../data/simulator";
-
-/** How often the fake GPS updates, in milliseconds (real drivers: every 5 s). */
-const FAKE_UPDATE_MS = 2000;
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
   `http://${window.location.hostname || "localhost"}:4000`;
+
+export class AuthError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "AuthError";
+    this.status = status;
+    this.code = code;
+  }
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -33,11 +43,16 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let code: string | undefined;
     try {
-      const body = (await res.json()) as { error?: { message?: string } };
+      const body = (await res.json()) as { error?: { code?: string; message?: string } };
       if (body?.error?.message) message = body.error.message;
+      if (body?.error?.code) code = body.error.code;
     } catch {
       // ignore non-JSON error body
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new AuthError(message, res.status, code);
     }
     throw new Error(message);
   }
@@ -52,17 +67,150 @@ export async function getRoutes(): Promise<Route[]> {
 }
 
 export async function getLiveBuses(): Promise<LiveBus[]> {
-  await requestJson("/api/public/buses");
-  return currentPositions();
+  return requestJson<LiveBus[]>("/api/public/live/buses");
+}
+
+export interface LiveBusCallbacks {
+  onUpdate: (buses: LiveBus[]) => void;
+  onConnectionChange?: (state: "connected" | "reconnecting") => void;
 }
 
 /**
- * Calls onUpdate with fresh bus positions every few seconds.
- * Returns a function that stops the updates.
+ * Listens for real-time bus updates over Socket.IO and reconnects automatically.
+ * Returns a function that closes the connection.
  */
-export function subscribeToLiveBuses(onUpdate: (buses: LiveBus[]) => void): () => void {
-  const timer = setInterval(() => onUpdate(step(FAKE_UPDATE_MS / 1000)), FAKE_UPDATE_MS);
-  return () => clearInterval(timer);
+export function subscribeToLiveBuses({
+  onUpdate,
+  onConnectionChange,
+}: LiveBusCallbacks): () => void {
+  const byBusId = new Map<number, LiveBus>();
+  const socket: Socket = io(API_BASE, {
+    withCredentials: true,
+    reconnection: true,
+  });
+
+  const emitList = () => onUpdate(Array.from(byBusId.values()));
+
+  const subscribe = () => {
+    onConnectionChange?.("connected");
+    socket.emit("live:subscribe", {}, (ack?: { ok?: boolean; buses?: LiveBus[] }) => {
+      if (ack?.ok && Array.isArray(ack.buses)) {
+        byBusId.clear();
+        for (const b of ack.buses) byBusId.set(b.busId, b);
+        emitList();
+      }
+    });
+  };
+
+  socket.on("connect", subscribe);
+  socket.on("disconnect", () => onConnectionChange?.("reconnecting"));
+  socket.on("connect_error", () => onConnectionChange?.("reconnecting"));
+
+  socket.on("bus:location", (bus: LiveBus) => {
+    byBusId.set(bus.busId, bus);
+    emitList();
+  });
+
+  socket.on("trip:ended", (payload: { busId: number }) => {
+    if (byBusId.delete(payload.busId)) {
+      emitList();
+    }
+  });
+
+  return () => {
+    socket.disconnect();
+  };
+}
+
+export interface DriverLocationAckStatus {
+  connected: boolean;
+  ackState?: "accepted" | "rejected";
+  error?: string;
+  at?: string;
+}
+
+export interface DriverSocketHandle {
+  sendLocation: (pos: GeolocationPosition) => void;
+  disconnect: () => void;
+}
+
+export function connectDriverSocket(
+  tripId: number,
+  onStatus: (info: DriverLocationAckStatus) => void,
+): DriverSocketHandle {
+  const socket: Socket = io(API_BASE, {
+    withCredentials: true,
+    reconnection: true,
+  });
+
+  let pendingPos: GeolocationPosition | null = null;
+
+  const emitPosition = (pos: GeolocationPosition) => {
+    const speedKmh =
+      pos.coords.speed != null && Number.isFinite(pos.coords.speed)
+        ? Math.round(pos.coords.speed * 3.6)
+        : null;
+    const heading =
+      pos.coords.heading != null && Number.isFinite(pos.coords.heading)
+        ? Math.round(pos.coords.heading)
+        : 0;
+
+    socket.emit(
+      "driver:location",
+      {
+        tripId,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        speed: speedKmh,
+        heading,
+        recordedAt: new Date(pos.timestamp).toISOString(),
+      },
+      (ack?: { ok?: boolean; error?: string }) => {
+        const at = new Date().toISOString();
+        if (ack?.ok) {
+          onStatus({ connected: socket.connected, ackState: "accepted", at });
+        } else {
+          onStatus({
+            connected: socket.connected,
+            ackState: "rejected",
+            error: ack?.error || "Server rejected location.",
+            at,
+          });
+        }
+      },
+    );
+  };
+
+  socket.on("connect", () => {
+    onStatus({ connected: true });
+    if (pendingPos) {
+      const queued = pendingPos;
+      pendingPos = null;
+      emitPosition(queued);
+    }
+  });
+  socket.on("disconnect", () =>
+    onStatus({ connected: false, error: "Connection lost. Reconnecting…" }),
+  );
+  socket.on("connect_error", () =>
+    onStatus({ connected: false, error: "Cannot reach server. Reconnecting…" }),
+  );
+
+  return {
+    sendLocation(pos: GeolocationPosition) {
+      if (!socket.connected) {
+        pendingPos = pos;
+        onStatus({ connected: false, error: "Connecting to server…" });
+        return;
+      }
+      emitPosition(pos);
+    },
+    disconnect() {
+      pendingPos = null;
+      socket.disconnect();
+    },
+  };
 }
 
 export async function getTimings(): Promise<BusTiming[]> {
@@ -214,4 +362,8 @@ export async function saveAdminDriver(input: {
 
 export async function deleteAdminDriver(id: number): Promise<AdminDriver[]> {
   return requestJson<AdminDriver[]>(`/api/admin/drivers/${id}`, { method: "DELETE" });
+}
+
+export async function getAdminLiveTrips(): Promise<AdminLiveTrip[]> {
+  return requestJson<AdminLiveTrip[]>("/api/admin/live-trips");
 }

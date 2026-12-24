@@ -153,7 +153,7 @@ router.post("/trip/start", async (req, res, next) => {
 router.post("/trip/end", async (req, res, next) => {
   try {
     const [running] = await pool.query(
-      "SELECT id FROM trips WHERE driver_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1",
+      "SELECT id, bus_id AS busId FROM trips WHERE driver_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1",
       [req.user.id],
     );
 
@@ -161,10 +161,14 @@ router.post("/trip/end", async (req, res, next) => {
       return res.json({ status: "idle", startedAt: null });
     }
 
+    const { id: tripId, busId } = running[0];
     await pool.query(
       "UPDATE trips SET status = 'ended', ended_at = NOW() WHERE id = ?",
-      [running[0].id],
+      [tripId],
     );
+    await pool.query("DELETE FROM bus_live WHERE trip_id = ?", [tripId]);
+
+    req.app.get("io")?.to("live:all").emit("trip:ended", { tripId, busId });
 
     res.json({ status: "idle", startedAt: null });
   } catch (err) {

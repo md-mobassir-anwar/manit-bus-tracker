@@ -3,11 +3,13 @@ import type { AuthUser } from "../../types";
 import { staffLogin } from "../../services/api";
 
 interface AdminLoginPageProps {
+  notice?: string | null;
   onLoginSuccess: (user: AuthUser) => void;
   onBackToMap: () => void;
 }
 
 export default function AdminLoginPage({
+  notice,
   onLoginSuccess,
   onBackToMap,
 }: AdminLoginPageProps) {
@@ -46,6 +48,11 @@ export default function AdminLoginPage({
           <p className="driver-note">
             Sign in with your admin email and password.
           </p>
+          {notice && (
+            <p className="driver-error" role="status" style={{ marginTop: 10 }}>
+              {notice}
+            </p>
+          )}
         </div>
 
         <form className="driver-form" onSubmit={handleSubmit} noValidate>
