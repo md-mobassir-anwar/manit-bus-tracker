@@ -1161,3 +1161,91 @@ body { overscroll-behavior: none; }
   background: var(--brand);
   bottom: 72px;
 }
+
+/* ---------- Mobile-only collapsible Live Map topbar ---------- */
+.topbar-right-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar-collapse-btn {
+  display: none;
+}
+.topbar-swipe-handle {
+  display: none;
+}
+.topbar-collapsible {
+  width: 100%;
+}
+.topbar-collapsible-inner {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 639px) {
+  .topbar {
+    touch-action: pan-x;
+    transition: padding 0.25s ease;
+  }
+  .topbar.is-collapsed {
+    padding: 8px 12px;
+    gap: 0;
+  }
+  .topbar.is-collapsed .staff-links {
+    display: none;
+  }
+  .topbar-header-row {
+    flex-wrap: nowrap;
+  }
+  .topbar-collapse-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #f8fafc;
+    color: var(--brand);
+    font-size: 0.78rem;
+    cursor: pointer;
+    flex: none;
+  }
+  .topbar-collapse-btn:focus-visible,
+  .topbar-swipe-handle:focus-visible {
+    outline: 3px solid var(--brand);
+  }
+  .topbar-collapsible {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 0.25s ease, opacity 0.2s ease;
+  }
+  .topbar.is-collapsed .topbar-collapsible {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .topbar-collapsible-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+  .topbar-swipe-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 26px;
+    padding: 6px 0 2px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .topbar-swipe-bar {
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background: #cbd5e1;
+  }
+}

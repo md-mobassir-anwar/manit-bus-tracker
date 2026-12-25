@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -20,6 +20,7 @@ import { useNearbyBusAlerts } from "../../hooks/useNearbyBusAlerts";
 import { getManitZoom, MANIT_CENTER } from "../../utils/geo";
 import { TILE_ATTRIBUTION, TILE_URL } from "../../utils/mapTiles";
 import { ALERT_RADII_KM, formatDistanceKm } from "../../utils/nearbyAlerts";
+import { detectPanelSwipe } from "../../utils/panelGesture";
 import { timeAgo } from "../../utils/time";
 
 const STALE_AFTER_MS = 60_000;
@@ -51,6 +52,18 @@ function MapFocusController({
   return null;
 }
 
+/** Updates Leaflet map size after the mobile control panel finishes collapsing/expanding. */
+function MapResizeSync({ collapsed }: { collapsed: boolean }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const timer = setTimeout(() => map.invalidateSize(), 270);
+    return () => clearTimeout(timer);
+  }, [map, collapsed]);
+
+  return null;
+}
+
 export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [buses, setBuses] = useState<LiveBus[]>([]);
@@ -64,6 +77,8 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
   } | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [connState, setConnState] = useState<"connected" | "reconnecting">("connected");
   const [now, setNow] = useState(() => Date.now());
@@ -166,6 +181,7 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
           }}
         />
         <MapFocusController focusTarget={focusTarget} />
+        <MapResizeSync collapsed={panelCollapsed} />
         <MapPanControls />
 
         {routes.map((route) => (
@@ -218,209 +234,267 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
       </MapContainer>
 
       {/* Top bar */}
-      <header className="topbar">
-        <div className="topbar-row">
+      <header
+        className={`topbar${panelCollapsed ? " is-collapsed" : ""}`}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (window.innerWidth >= 640) return;
+          swipeStartRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          e.stopPropagation();
+          if (!swipeStartRef.current || window.innerWidth >= 640) return;
+          const outcome = detectPanelSwipe(
+            e.clientX - swipeStartRef.current.x,
+            e.clientY - swipeStartRef.current.y,
+          );
+          if (outcome === "collapse") {
+            setPanelCollapsed(true);
+            swipeStartRef.current = null;
+          } else if (outcome === "expand") {
+            setPanelCollapsed(false);
+            swipeStartRef.current = null;
+          }
+        }}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          swipeStartRef.current = null;
+        }}
+        onPointerCancel={() => {
+          swipeStartRef.current = null;
+        }}
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+      >
+        <div className="topbar-row topbar-header-row">
           <div className="title">
             <h1>MANIT Bus Tracker</h1>
           </div>
-          <div className="staff-links">
-            <a
-              href="/driver/login"
-              className="staff-link"
-              onClick={(e) => {
-                if (onNavigate) {
-                  e.preventDefault();
-                  onNavigate("driver-login");
-                }
-              }}
-            >
-              Driver login
-            </a>
-            <a
-              href="/admin/login"
-              className="staff-link"
-              onClick={(e) => {
-                if (onNavigate) {
-                  e.preventDefault();
-                  onNavigate("admin-login");
-                }
-              }}
-            >
-              Admin login
-            </a>
-          </div>
-        </div>
-
-        {status === "ready" && (
-          <div className="topbar-row">
-            <ul className="legend" aria-label="Routes">
-              {routes.map((r) => (
-                <li key={r.id}>
-                  <span className="dot" style={{ background: r.color }} />
-                  {r.code} · {buses.filter((b) => b.routeId === r.id).length} live
-                </li>
-              ))}
-              {userLoc.location && (
-                <li>
-                  <span className="dot user-dot" />
-                  You
-                </li>
-              )}
-            </ul>
-            <div className="topbar-actions">
-              <button
-                type="button"
-                className="live-buses-toggle"
-                onClick={handleCenterCampus}
-              >
-                MANIT Campus
-              </button>
-              {!userLoc.tracking ? (
-                <button
-                  type="button"
-                  className="live-buses-toggle"
-                  onClick={userLoc.startTracking}
-                >
-                  Enable My Location
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="live-buses-toggle"
-                    disabled={!userLoc.location}
-                    onClick={handleCenterUser}
-                  >
-                    Center on My Location
-                  </button>
-                  <button
-                    type="button"
-                    className="live-buses-toggle is-danger-pill"
-                    onClick={userLoc.stopTracking}
-                  >
-                    Stop Location Sharing
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className={`live-buses-toggle${nearbyAlerts.enabled ? " is-active-pill" : ""}`}
-                aria-expanded={alertsOpen}
-                onClick={() => {
-                  setListOpen(false);
-                  setAlertsOpen((v) => !v);
-                }}
-              >
-                Alerts: {nearbyAlerts.enabled ? `${nearbyAlerts.radiusKm} km` : "Off"} {alertsOpen ? "▲" : "▼"}
-              </button>
-              <button
-                type="button"
-                className="live-buses-toggle"
-                aria-expanded={listOpen}
-                onClick={() => {
-                  setAlertsOpen(false);
-                  setListOpen((v) => !v);
-                }}
-              >
-                Live buses ({buses.length}) {listOpen ? "▲" : "▼"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {userLoc.error && (
-          <p className="location-error" role="alert">
-            {userLoc.error}
-          </p>
-        )}
-
-        {status === "ready" && alertsOpen && (
-          <section className="alerts-drawer" aria-label="Nearby Bus Notifications">
-            <div className="alerts-head">
-              <strong>Nearby Bus Notifications</strong>
-              <button
-                type="button"
-                className={`alerts-toggle-btn${nearbyAlerts.enabled ? " is-on" : ""}`}
-                aria-pressed={nearbyAlerts.enabled}
-                onClick={() => {
-                  if (nearbyAlerts.enabled) {
-                    nearbyAlerts.disableAlerts();
-                  } else {
-                    void nearbyAlerts.enableAlerts();
+          <div className="topbar-right-group">
+            <div className="staff-links">
+              <a
+                href="/driver/login"
+                className="staff-link"
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    onNavigate("driver-login");
                   }
                 }}
               >
-                {nearbyAlerts.enabled ? "Enabled" : "Disabled"}
-              </button>
+                Driver login
+              </a>
+              <a
+                href="/admin/login"
+                className="staff-link"
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    onNavigate("admin-login");
+                  }
+                }}
+              >
+                Admin login
+              </a>
             </div>
+            <button
+              type="button"
+              className="topbar-collapse-btn"
+              aria-expanded={!panelCollapsed}
+              aria-controls="live-map-controls"
+              aria-label={panelCollapsed ? "Expand map controls" : "Collapse map controls"}
+              onClick={() => setPanelCollapsed((c) => !c)}
+            >
+              {panelCollapsed ? "▼" : "▲"}
+            </button>
+          </div>
+        </div>
 
-            <div className="alerts-radii" role="group" aria-label="Alert distance">
-              {ALERT_RADII_KM.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`radius-chip${nearbyAlerts.radiusKm === r ? " is-selected" : ""}`}
-                  aria-pressed={nearbyAlerts.radiusKm === r}
-                  onClick={() => nearbyAlerts.setRadiusKm(r)}
-                >
-                  {r} km
-                </button>
-              ))}
-            </div>
-
-            {!userLoc.tracking && (
-              <p className="alerts-hint">
-                Enable My Location to measure distance and receive nearby bus alerts.
-              </p>
-            )}
-            {nearbyAlerts.notice && (
-              <p className="location-error" role="alert">
-                {nearbyAlerts.notice}
-              </p>
-            )}
-          </section>
-        )}
-
-        {status === "ready" && listOpen && (
-          <div className="live-buses-drawer" role="region" aria-label="Live buses list">
-            {buses.length === 0 ? (
-              <p className="live-buses-empty">No active buses right now.</p>
-            ) : (
-              <ul className="live-buses-list">
-                {buses.map((bus) => {
-                  const route = routeById.get(bus.routeId);
-                  const isStale = now - new Date(bus.updatedAt).getTime() > STALE_AFTER_MS;
-                  const distKm = nearbyAlerts.distancesByBusId.get(bus.busId);
-                  return (
-                    <li key={bus.busId}>
+        <div id="live-map-controls" className="topbar-collapsible">
+          <div className="topbar-collapsible-inner">
+            {status === "ready" && (
+              <div className="topbar-row">
+                <ul className="legend" aria-label="Routes">
+                  {routes.map((r) => (
+                    <li key={r.id}>
+                      <span className="dot" style={{ background: r.color }} />
+                      {r.code} · {buses.filter((b) => b.routeId === r.id).length} live
+                    </li>
+                  ))}
+                  {userLoc.location && (
+                    <li>
+                      <span className="dot user-dot" />
+                      You
+                    </li>
+                  )}
+                </ul>
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="live-buses-toggle"
+                    onClick={handleCenterCampus}
+                  >
+                    MANIT Campus
+                  </button>
+                  {!userLoc.tracking ? (
+                    <button
+                      type="button"
+                      className="live-buses-toggle"
+                      onClick={userLoc.startTracking}
+                    >
+                      Enable My Location
+                    </button>
+                  ) : (
+                    <>
                       <button
                         type="button"
-                        className={`live-bus-item${bus.busId === selectedId ? " is-selected" : ""}`}
-                        onClick={() => handleSelectFromList(bus)}
+                        className="live-buses-toggle"
+                        disabled={!userLoc.location}
+                        onClick={handleCenterUser}
                       >
-                        <span className="live-bus-main">
-                          <span
-                            className="dot"
-                            style={{ background: isStale ? "#64748b" : (route?.color ?? "#64748b") }}
-                          />
-                          <strong>{bus.busNumber}</strong>
-                          <span className="muted">
-                            {route ? `${route.code} · ${route.name}` : "Route"}
-                          </span>
-                        </span>
-                        <span className="live-bus-time">
-                          {distKm != null ? `${formatDistanceKm(distKm)} · ` : ""}
-                          {isStale ? "Not live · " : ""}
-                          {timeAgo(bus.updatedAt, now)}
-                        </span>
+                        Center on My Location
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                      <button
+                        type="button"
+                        className="live-buses-toggle is-danger-pill"
+                        onClick={userLoc.stopTracking}
+                      >
+                        Stop Location Sharing
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`live-buses-toggle${nearbyAlerts.enabled ? " is-active-pill" : ""}`}
+                    aria-expanded={alertsOpen}
+                    onClick={() => {
+                      setListOpen(false);
+                      setAlertsOpen((v) => !v);
+                    }}
+                  >
+                    Alerts: {nearbyAlerts.enabled ? `${nearbyAlerts.radiusKm} km` : "Off"} {alertsOpen ? "▲" : "▼"}
+                  </button>
+                  <button
+                    type="button"
+                    className="live-buses-toggle"
+                    aria-expanded={listOpen}
+                    onClick={() => {
+                      setAlertsOpen(false);
+                      setListOpen((v) => !v);
+                    }}
+                  >
+                    Live buses ({buses.length}) {listOpen ? "▲" : "▼"}
+                  </button>
+                </div>
+              </div>
             )}
+
+            {userLoc.error && (
+              <p className="location-error" role="alert">
+                {userLoc.error}
+              </p>
+            )}
+
+            {status === "ready" && alertsOpen && (
+              <section className="alerts-drawer" aria-label="Nearby Bus Notifications">
+                <div className="alerts-head">
+                  <strong>Nearby Bus Notifications</strong>
+                  <button
+                    type="button"
+                    className={`alerts-toggle-btn${nearbyAlerts.enabled ? " is-on" : ""}`}
+                    aria-pressed={nearbyAlerts.enabled}
+                    onClick={() => {
+                      if (nearbyAlerts.enabled) {
+                        nearbyAlerts.disableAlerts();
+                      } else {
+                        void nearbyAlerts.enableAlerts();
+                      }
+                    }}
+                  >
+                    {nearbyAlerts.enabled ? "Enabled" : "Disabled"}
+                  </button>
+                </div>
+
+                <div className="alerts-radii" role="group" aria-label="Alert distance">
+                  {ALERT_RADII_KM.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`radius-chip${nearbyAlerts.radiusKm === r ? " is-selected" : ""}`}
+                      aria-pressed={nearbyAlerts.radiusKm === r}
+                      onClick={() => nearbyAlerts.setRadiusKm(r)}
+                    >
+                      {r} km
+                    </button>
+                  ))}
+                </div>
+
+                {!userLoc.tracking && (
+                  <p className="alerts-hint">
+                    Enable My Location to measure distance and receive nearby bus alerts.
+                  </p>
+                )}
+                {nearbyAlerts.notice && (
+                  <p className="location-error" role="alert">
+                    {nearbyAlerts.notice}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {status === "ready" && listOpen && (
+              <div className="live-buses-drawer" role="region" aria-label="Live buses list">
+                {buses.length === 0 ? (
+                  <p className="live-buses-empty">No active buses right now.</p>
+                ) : (
+                  <ul className="live-buses-list">
+                    {buses.map((bus) => {
+                      const route = routeById.get(bus.routeId);
+                      const isStale = now - new Date(bus.updatedAt).getTime() > STALE_AFTER_MS;
+                      const distKm = nearbyAlerts.distancesByBusId.get(bus.busId);
+                      return (
+                        <li key={bus.busId}>
+                          <button
+                            type="button"
+                            className={`live-bus-item${bus.busId === selectedId ? " is-selected" : ""}`}
+                            onClick={() => handleSelectFromList(bus)}
+                          >
+                            <span className="live-bus-main">
+                              <span
+                                className="dot"
+                                style={{ background: isStale ? "#64748b" : (route?.color ?? "#64748b") }}
+                              />
+                              <strong>{bus.busNumber}</strong>
+                              <span className="muted">
+                                {route ? `${route.code} · ${route.name}` : "Route"}
+                              </span>
+                            </span>
+                            <span className="live-bus-time">
+                              {distKm != null ? `${formatDistanceKm(distKm)} · ` : ""}
+                              {isStale ? "Not live · " : ""}
+                              {timeAgo(bus.updatedAt, now)}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="topbar-swipe-handle"
+              aria-expanded={!panelCollapsed}
+              aria-controls="live-map-controls"
+              aria-label="Swipe up or tap to collapse controls"
+              onClick={() => setPanelCollapsed(true)}
+            >
+              <span className="topbar-swipe-bar" aria-hidden="true" />
+            </button>
           </div>
-        )}
+        </div>
       </header>
 
       {nearbyAlerts.alertToast && (
