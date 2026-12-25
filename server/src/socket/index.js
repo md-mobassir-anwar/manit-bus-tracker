@@ -1,12 +1,11 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { pool } from "../config/db.js";
+import { validateGpsCoordinates } from "../config/geofence.js";
 import { isAllowedOrigin } from "../config/origins.js";
 
 const COOKIE_NAME = "manit_token";
 
-// Bhopal area bounding box (approx.)
-const BHOPAL_BOX = { minLat: 23.0, maxLat: 23.5, minLng: 77.1, maxLng: 77.7 };
 const MIN_UPDATE_MS = 1500;
 const MAX_SPEED_MPS = 33.4; // ~120 km/h
 
@@ -212,29 +211,12 @@ export function initSocket(httpServer, app) {
           : null;
       const recordedMs = payload?.recordedAt ? Date.parse(payload.recordedAt) : Date.now();
 
-      const allowOutsideBhopal =
-        process.env.NODE_ENV !== "production" && process.env.ALLOW_OUTSIDE_BHOPAL === "true";
-
       if (!Number.isInteger(tripId) || tripId <= 0) {
         return reply({ ok: false, error: "Invalid trip ID." });
       }
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-        return reply({ ok: false, error: "Invalid GPS coordinates." });
-      }
-      if (
-        !allowOutsideBhopal &&
-        (lat < BHOPAL_BOX.minLat ||
-          lat > BHOPAL_BOX.maxLat ||
-          lng < BHOPAL_BOX.minLng ||
-          lng > BHOPAL_BOX.maxLng)
-      ) {
-        return reply({ ok: false, error: "GPS location is outside the Bhopal service area." });
-      }
-      if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 200)) {
-        return reply({ ok: false, error: "GPS accuracy is too low (> 200 m)." });
-      }
-      if (!Number.isFinite(recordedMs) || recordedMs > Date.now() + 60_000) {
-        return reply({ ok: false, error: "Invalid GPS timestamp." });
+      const gpsCheck = validateGpsCoordinates({ lat, lng, accuracy, recordedMs });
+      if (!gpsCheck.ok) {
+        return reply({ ok: false, error: gpsCheck.error });
       }
 
       const nowMs = Date.now();
