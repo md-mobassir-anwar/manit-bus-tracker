@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test src/utils/eta.test.ts"
+    "test": "node --test src/utils/eta.test.ts src/utils/nearbyAlerts.test.ts"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

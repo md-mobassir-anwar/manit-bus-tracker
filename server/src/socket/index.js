@@ -1,9 +1,9 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { pool } from "../config/db.js";
+import { isAllowedOrigin } from "../config/origins.js";
 
 const COOKIE_NAME = "manit_token";
-const allowedOriginPattern = /^http:\/\/(localhost|127\.0\.0\.1|\d{1,3}(?:\.\d{1,3}){3}):5173$/;
 
 // Bhopal area bounding box (approx.)
 const BHOPAL_BOX = { minLat: 23.0, maxLat: 23.5, minLng: 77.1, maxLng: 77.7 };
@@ -132,13 +132,13 @@ export async function getLiveBusesFromDb() {
 
 export function initSocket(httpServer, app) {
   const io = new Server(httpServer, {
+    allowRequest(req, callback) {
+      const ok = isAllowedOrigin(req.headers.origin, req.headers.host || null);
+      callback(ok ? null : "Origin not allowed", ok);
+    },
     cors: {
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        if (origin === process.env.CLIENT_URL || allowedOriginPattern.test(origin)) {
-          return callback(null, true);
-        }
-        return callback(null, false);
+        return callback(null, isAllowedOrigin(origin));
       },
       credentials: true,
     },

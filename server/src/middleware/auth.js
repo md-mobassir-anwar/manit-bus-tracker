@@ -11,6 +11,22 @@ function getJwtSecret() {
   return secret;
 }
 
+function cookieOptions() {
+  const isProd = process.env.NODE_ENV === "production";
+  const secure =
+    process.env.COOKIE_SECURE != null
+      ? process.env.COOKIE_SECURE === "true"
+      : isProd;
+  const sameSite = process.env.COOKIE_SAMESITE || "lax";
+
+  return {
+    httpOnly: true,
+    sameSite,
+    secure,
+    path: "/",
+  };
+}
+
 export function setAuthCookie(res, user) {
   const token = jwt.sign(
     { userId: user.id, role: user.role, tokenVersion: user.token_version ?? 0 },
@@ -19,21 +35,13 @@ export function setAuthCookie(res, user) {
   );
 
   res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    ...cookieOptions(),
     maxAge: 12 * 60 * 60 * 1000,
-    path: "/",
   });
 }
 
 export function clearAuthCookie(res) {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
-    path: "/",
-  });
+  res.clearCookie(COOKIE_NAME, cookieOptions());
 }
 
 export async function requireAuth(req, res, next) {

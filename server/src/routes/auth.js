@@ -13,9 +13,14 @@ router.post("/login", loginLimiter, async (req, res, next) => {
     const password = typeof req.body?.password === "string" ? req.body.password : "";
     const expectedRole = req.body?.expectedRole;
 
-    if (!email || !password) {
+    if (!email || email.length > 150 || !email.includes("@") || !password || password.length > 200) {
       return res.status(400).json({
-        error: { code: "BAD_INPUT", message: "Email and password are required." },
+        error: { code: "BAD_INPUT", message: "Valid email and password are required." },
+      });
+    }
+    if (expectedRole != null && expectedRole !== "driver" && expectedRole !== "admin") {
+      return res.status(400).json({
+        error: { code: "BAD_INPUT", message: "Invalid role." },
       });
     }
 

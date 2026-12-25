@@ -7,6 +7,7 @@ import CampusCenterButton from "../../components/CampusCenterButton";
 import MapPanControls from "../../components/MapPanControls";
 import StopEtaSheet from "../../components/StopEtaSheet";
 import { getManitZoom, MANIT_CENTER } from "../../utils/geo";
+import { TILE_ATTRIBUTION, TILE_URL } from "../../utils/mapTiles";
 
 /** Fits the map view to the currently selected route's stops. */
 function FitRouteBounds({ route }: { route: Route | undefined }) {
@@ -75,8 +76,8 @@ export default function RoutesAndStopsPage() {
           keyboard={true}
         >
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution={TILE_ATTRIBUTION}
+            url={TILE_URL}
             maxZoom={19}
           />
           <FitRouteBounds route={selectedRoute} />

@@ -1,15 +1,17 @@
 import type { LiveBus, Route } from "../types";
+import { formatDistanceKm } from "../utils/nearbyAlerts";
 import { clockTime, timeAgo } from "../utils/time";
 
 interface Props {
   bus: LiveBus;
   route: Route | undefined;
+  distanceKm?: number | null;
   now: number;
   onClose: () => void;
 }
 
 /** Bottom sheet with public bus details. Never shows driver details. */
-export default function BusDetailsSheet({ bus, route, now, onClose }: Props) {
+export default function BusDetailsSheet({ bus, route, distanceKm, now, onClose }: Props) {
   const isStale = now - new Date(bus.updatedAt).getTime() > 60_000;
 
   return (
@@ -37,6 +39,12 @@ export default function BusDetailsSheet({ bus, route, now, onClose }: Props) {
           <dt>Next stop</dt>
           <dd>{bus.nextStopName}</dd>
         </div>
+        {distanceKm != null && (
+          <div>
+            <dt>Distance from you</dt>
+            <dd>{formatDistanceKm(distanceKm)} away</dd>
+          </div>
+        )}
         <div>
           <dt>Last updated</dt>
           <dd>

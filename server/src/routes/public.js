@@ -90,7 +90,8 @@ router.get("/routes/:id", async (req, res, next) => {
 // GET /api/public/stops?search= — active stops
 router.get("/stops", async (req, res, next) => {
   try {
-    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const rawSearch = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const search = rawSearch.slice(0, 100);
     const [rows] = search
       ? await pool.query(
           "SELECT id, name, lat, lng FROM stops WHERE is_active = TRUE AND name LIKE ? ORDER BY id",
@@ -135,7 +136,13 @@ router.get("/live/buses", async (_req, res, next) => {
 // GET /api/public/timings?routeId= — bus timetable (no driver details)
 router.get("/timings", async (req, res, next) => {
   try {
-    const routeId = req.query.routeId ? Number(req.query.routeId) : null;
+    let routeId = null;
+    if (req.query.routeId != null && req.query.routeId !== "") {
+      routeId = Number(req.query.routeId);
+      if (!Number.isInteger(routeId) || routeId <= 0) {
+        return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid route ID" } });
+      }
+    }
     const sql = `
       SELECT
         t.id,

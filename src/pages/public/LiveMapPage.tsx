@@ -14,7 +14,12 @@ import BusMarker from "../../components/BusMarker";
 import BusDetailsSheet from "../../components/BusDetailsSheet";
 import StopEtaSheet from "../../components/StopEtaSheet";
 import MapPanControls from "../../components/MapPanControls";
+import UserLocationMarker from "../../components/UserLocationMarker";
+import { useUserLocation } from "../../hooks/useUserLocation";
+import { useNearbyBusAlerts } from "../../hooks/useNearbyBusAlerts";
 import { getManitZoom, MANIT_CENTER } from "../../utils/geo";
+import { TILE_ATTRIBUTION, TILE_URL } from "../../utils/mapTiles";
+import { ALERT_RADII_KM, formatDistanceKm } from "../../utils/nearbyAlerts";
 import { timeAgo } from "../../utils/time";
 
 const STALE_AFTER_MS = 60_000;
@@ -58,9 +63,17 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
     seq: number;
   } | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [connState, setConnState] = useState<"connected" | "reconnecting">("connected");
   const [now, setNow] = useState(() => Date.now());
+
+  const userLoc = useUserLocation();
+  const nearbyAlerts = useNearbyBusAlerts({
+    userLocation: userLoc.location,
+    buses,
+    now,
+  });
 
   // 1. First load: routes + active bus positions.
   // 2. Then listen for live Socket.IO updates.
@@ -106,6 +119,16 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
     }));
   }
 
+  function handleCenterUser() {
+    if (!userLoc.location) return;
+    setFocusTarget((prev) => ({
+      lat: userLoc.location!.lat,
+      lng: userLoc.location!.lng,
+      zoom: 16,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }
+
   function handleSelectFromList(bus: LiveBus) {
     setSelectedStop(null);
     setSelectedId(bus.busId);
@@ -132,8 +155,8 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
         keyboard={true}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution={TILE_ATTRIBUTION}
+          url={TILE_URL}
           maxZoom={19}
         />
         <MapClickCloser
@@ -173,6 +196,8 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
             </CircleMarker>
           )),
         )}
+
+        {userLoc.location && <UserLocationMarker location={userLoc.location} />}
 
         {buses.map((bus) => {
           const isStale = now - new Date(bus.updatedAt).getTime() > STALE_AFTER_MS;
@@ -225,6 +250,7 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
             </a>
           </div>
         </div>
+
         {status === "ready" && (
           <div className="topbar-row">
             <ul className="legend" aria-label="Routes">
@@ -234,6 +260,12 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
                   {r.code} · {buses.filter((b) => b.routeId === r.id).length} live
                 </li>
               ))}
+              {userLoc.location && (
+                <li>
+                  <span className="dot user-dot" />
+                  You
+                </li>
+              )}
             </ul>
             <div className="topbar-actions">
               <button
@@ -243,16 +275,110 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
               >
                 MANIT Campus
               </button>
+              {!userLoc.tracking ? (
+                <button
+                  type="button"
+                  className="live-buses-toggle"
+                  onClick={userLoc.startTracking}
+                >
+                  Enable My Location
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="live-buses-toggle"
+                    disabled={!userLoc.location}
+                    onClick={handleCenterUser}
+                  >
+                    Center on My Location
+                  </button>
+                  <button
+                    type="button"
+                    className="live-buses-toggle is-danger-pill"
+                    onClick={userLoc.stopTracking}
+                  >
+                    Stop Location Sharing
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className={`live-buses-toggle${nearbyAlerts.enabled ? " is-active-pill" : ""}`}
+                aria-expanded={alertsOpen}
+                onClick={() => {
+                  setListOpen(false);
+                  setAlertsOpen((v) => !v);
+                }}
+              >
+                Alerts: {nearbyAlerts.enabled ? `${nearbyAlerts.radiusKm} km` : "Off"} {alertsOpen ? "▲" : "▼"}
+              </button>
               <button
                 type="button"
                 className="live-buses-toggle"
                 aria-expanded={listOpen}
-                onClick={() => setListOpen((v) => !v)}
+                onClick={() => {
+                  setAlertsOpen(false);
+                  setListOpen((v) => !v);
+                }}
               >
                 Live buses ({buses.length}) {listOpen ? "▲" : "▼"}
               </button>
             </div>
           </div>
+        )}
+
+        {userLoc.error && (
+          <p className="location-error" role="alert">
+            {userLoc.error}
+          </p>
+        )}
+
+        {status === "ready" && alertsOpen && (
+          <section className="alerts-drawer" aria-label="Nearby Bus Notifications">
+            <div className="alerts-head">
+              <strong>Nearby Bus Notifications</strong>
+              <button
+                type="button"
+                className={`alerts-toggle-btn${nearbyAlerts.enabled ? " is-on" : ""}`}
+                aria-pressed={nearbyAlerts.enabled}
+                onClick={() => {
+                  if (nearbyAlerts.enabled) {
+                    nearbyAlerts.disableAlerts();
+                  } else {
+                    void nearbyAlerts.enableAlerts();
+                  }
+                }}
+              >
+                {nearbyAlerts.enabled ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+
+            <div className="alerts-radii" role="group" aria-label="Alert distance">
+              {ALERT_RADII_KM.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`radius-chip${nearbyAlerts.radiusKm === r ? " is-selected" : ""}`}
+                  aria-pressed={nearbyAlerts.radiusKm === r}
+                  onClick={() => nearbyAlerts.setRadiusKm(r)}
+                >
+                  {r} km
+                </button>
+              ))}
+            </div>
+
+            {!userLoc.tracking && (
+              <p className="alerts-hint">
+                Enable My Location to measure distance and receive nearby bus alerts.
+              </p>
+            )}
+            {nearbyAlerts.notice && (
+              <p className="location-error" role="alert">
+                {nearbyAlerts.notice}
+              </p>
+            )}
+          </section>
         )}
 
         {status === "ready" && listOpen && (
@@ -264,6 +390,7 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
                 {buses.map((bus) => {
                   const route = routeById.get(bus.routeId);
                   const isStale = now - new Date(bus.updatedAt).getTime() > STALE_AFTER_MS;
+                  const distKm = nearbyAlerts.distancesByBusId.get(bus.busId);
                   return (
                     <li key={bus.busId}>
                       <button
@@ -282,6 +409,7 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
                           </span>
                         </span>
                         <span className="live-bus-time">
+                          {distKm != null ? `${formatDistanceKm(distKm)} · ` : ""}
                           {isStale ? "Not live · " : ""}
                           {timeAgo(bus.updatedAt, now)}
                         </span>
@@ -295,6 +423,11 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
         )}
       </header>
 
+      {nearbyAlerts.alertToast && (
+        <div className="toast alert-toast" role="status">
+          🚌 {nearbyAlerts.alertToast}
+        </div>
+      )}
       {status === "loading" && <div className="toast">Loading buses…</div>}
       {status === "error" && (
         <div className="toast error">
@@ -312,6 +445,7 @@ export default function LiveMapPage({ onNavigate }: LiveMapPageProps) {
         <BusDetailsSheet
           bus={selectedBus}
           route={routeById.get(selectedBus.routeId)}
+          distanceKm={nearbyAlerts.distancesByBusId.get(selectedBus.busId) ?? null}
           now={now}
           onClose={() => setSelectedId(null)}
         />

@@ -3,6 +3,7 @@ import mysql from "mysql2/promise";
 
 const host = process.env.DB_HOST || "127.0.0.1";
 const isLocalHost = host === "localhost" || host === "127.0.0.1";
+const useSsl = process.env.DB_SSL === "true";
 
 export const pool = mysql.createPool({
   host,
@@ -11,6 +12,13 @@ export const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_NAME || "manit_bus",
   ...(isLocalHost ? { allowPublicKeyRetrieval: true } : {}),
+  ...(useSsl
+    ? {
+        ssl: {
+          rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
+        },
+      }
+    : {}),
   waitForConnections: true,
   connectionLimit: 10,
 });

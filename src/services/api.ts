@@ -17,7 +17,9 @@ import type {
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
-  `http://${window.location.hostname || "localhost"}:4000`;
+  (window.location.port === "5173"
+    ? `http://${window.location.hostname || "localhost"}:4000`
+    : "");
 
 export class AuthError extends Error {
   status: number;

@@ -6,6 +6,13 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 const router = Router();
 router.use(requireAuth, requireRole("admin"));
 
+function parseId(raw) {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
 // ---------- Helpers ----------
 async function fetchBuses() {
   const [rows] = await pool.query(
@@ -110,8 +117,8 @@ router.post("/buses", async (req, res, next) => {
     const capacity = Number(req.body?.capacity) || 40;
     const isActive = req.body?.isActive !== false;
 
-    if (!busNumber) {
-      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Bus number is required." } });
+    if (!busNumber || busNumber.length > 20 || registrationNo.length > 20 || capacity < 1 || capacity > 200) {
+      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid bus number, registration, and capacity (1-200) are required." } });
     }
 
     await pool.query(
@@ -129,15 +136,16 @@ router.post("/buses", async (req, res, next) => {
 
 router.patch("/buses/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid bus ID." } });
     const busNumber = typeof req.body?.busNumber === "string" ? req.body.busNumber.trim() : "";
     const registrationNo =
       typeof req.body?.registrationNo === "string" ? req.body.registrationNo.trim() : "";
     const capacity = Number(req.body?.capacity) || 40;
     const isActive = req.body?.isActive !== false;
 
-    if (!busNumber) {
-      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Bus number is required." } });
+    if (!busNumber || busNumber.length > 20 || registrationNo.length > 20 || capacity < 1 || capacity > 200) {
+      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid bus number, registration, and capacity (1-200) are required." } });
     }
 
     await pool.query(
@@ -155,7 +163,8 @@ router.patch("/buses/:id", async (req, res, next) => {
 
 router.delete("/buses/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid bus ID." } });
     try {
       await pool.query("DELETE FROM buses WHERE id = ?", [id]);
     } catch (fkErr) {
@@ -186,7 +195,7 @@ router.post("/stops", async (req, res, next) => {
     const lat = Number(req.body?.lat);
     const lng = Number(req.body?.lng);
 
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    if (!name || name.length > 100 || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
       return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid stop name and coordinates are required." } });
     }
 
@@ -203,12 +212,13 @@ router.post("/stops", async (req, res, next) => {
 
 router.patch("/stops/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid stop ID." } });
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     const lat = Number(req.body?.lat);
     const lng = Number(req.body?.lng);
 
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    if (!name || name.length > 100 || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
       return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid stop name and coordinates are required." } });
     }
 
@@ -221,7 +231,8 @@ router.patch("/stops/:id", async (req, res, next) => {
 
 router.delete("/stops/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid stop ID." } });
     await pool.query("DELETE FROM route_stops WHERE stop_id = ?", [id]);
     try {
       await pool.query("DELETE FROM stops WHERE id = ?", [id]);
@@ -255,8 +266,8 @@ router.post("/routes", async (req, res, next) => {
     const color = typeof req.body?.color === "string" ? req.body.color.trim() : "#2563EB";
     const stopIds = Array.isArray(req.body?.stopIds) ? req.body.stopIds.map(Number).filter(Boolean) : [];
 
-    if (!code || !name) {
-      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Route code and name are required." } });
+    if (!code || code.length > 20 || !name || name.length > 100 || !HEX_COLOR_RE.test(color)) {
+      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid route code, name, and hex colour are required." } });
     }
 
     await conn.beginTransaction();
@@ -287,14 +298,15 @@ router.post("/routes", async (req, res, next) => {
 router.patch("/routes/:id", async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid route ID." } });
     const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     const color = typeof req.body?.color === "string" ? req.body.color.trim() : "#2563EB";
     const stopIds = Array.isArray(req.body?.stopIds) ? req.body.stopIds.map(Number).filter(Boolean) : [];
 
-    if (!code || !name) {
-      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Route code and name are required." } });
+    if (!code || code.length > 20 || !name || name.length > 100 || !HEX_COLOR_RE.test(color)) {
+      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid route code, name, and hex colour are required." } });
     }
 
     await conn.beginTransaction();
@@ -326,7 +338,8 @@ router.patch("/routes/:id", async (req, res, next) => {
 
 router.delete("/routes/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid route ID." } });
     try {
       await pool.query("DELETE FROM routes WHERE id = ?", [id]);
     } catch (fkErr) {
@@ -371,11 +384,11 @@ router.post("/drivers", async (req, res, next) => {
     const assignedBusId = req.body?.assignedBusId ? Number(req.body.assignedBusId) : null;
     const assignedRouteId = req.body?.assignedRouteId ? Number(req.body.assignedRouteId) : null;
 
-    if (!name || !email || password.length < 8) {
+    if (!name || name.length > 100 || !email || email.length > 150 || !email.includes("@") || password.length < 8 || password.length > 200) {
       return res.status(400).json({
         error: {
           code: "BAD_INPUT",
-          message: "Name, email, and a password of at least 8 characters are required.",
+          message: "Valid name, email, and a password (8-200 characters) are required.",
         },
       });
     }
@@ -414,7 +427,8 @@ router.post("/drivers", async (req, res, next) => {
 router.patch("/drivers/:id", async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid driver ID." } });
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const password = typeof req.body?.password === "string" ? req.body.password : "";
@@ -422,12 +436,12 @@ router.patch("/drivers/:id", async (req, res, next) => {
     const assignedBusId = req.body?.assignedBusId ? Number(req.body.assignedBusId) : null;
     const assignedRouteId = req.body?.assignedRouteId ? Number(req.body.assignedRouteId) : null;
 
-    if (!name || !email) {
-      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Name and email are required." } });
+    if (!name || name.length > 100 || !email || email.length > 150 || !email.includes("@")) {
+      return res.status(400).json({ error: { code: "BAD_INPUT", message: "Valid name and email are required." } });
     }
-    if (password && password.length < 8) {
+    if (password && (password.length < 8 || password.length > 200)) {
       return res.status(400).json({
-        error: { code: "BAD_INPUT", message: "New password must be at least 8 characters." },
+        error: { code: "BAD_INPUT", message: "New password must be 8-200 characters." },
       });
     }
     if (Boolean(assignedBusId) !== Boolean(assignedRouteId)) {
@@ -475,7 +489,8 @@ router.patch("/drivers/:id", async (req, res, next) => {
 
 router.delete("/drivers/:id", async (req, res, next) => {
   try {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: { code: "BAD_ID", message: "Invalid driver ID." } });
     await pool.query("DELETE FROM assignments WHERE driver_id = ?", [id]);
     try {
       await pool.query("DELETE FROM users WHERE id = ? AND role = 'driver'", [id]);

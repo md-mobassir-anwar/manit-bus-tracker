@@ -2,10 +2,17 @@ import "dotenv/config";
 import http from "node:http";
 import app from "./app.js";
 import { initSocket } from "./socket/index.js";
+import { startInactiveTripJob } from "./jobs/inactiveTrips.js";
+
+if (!process.env.JWT_SECRET) {
+  console.error("FATAL: JWT_SECRET is not set in server/.env");
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT || 4000);
 const httpServer = http.createServer(app);
-initSocket(httpServer, app);
+const io = initSocket(httpServer, app);
+startInactiveTripJob(io);
 
 httpServer.listen(port, () => {
   const outsideAllowed =
